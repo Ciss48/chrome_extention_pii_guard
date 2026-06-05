@@ -1,0 +1,82 @@
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  min-width: 360px;
+  color: #111827;
+}
+
+main {
+  padding: 12px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+section {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+
+label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+#entities {
+  max-height: 150px;
+  overflow: auto;
+}
+
+#vaultList {
+  max-height: 120px;
+  overflow: auto;
+  padding-left: 16px;
+}
+
+#sitesInput {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+}
+
+#previewInput {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+}
+
+#previewOutput {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px;
+  min-height: 40px;
+  margin-top: 6px;
+}
+
+#healthBanner {
+  margin: 6px 0 0;
+  color: #92400e;
+  font-size: 12px;
+}
+
+#dismissHealthBanner {
+  margin-top: 6px;
+}
+
+#nerStatusLine {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #374151;
+}
