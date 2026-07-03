@@ -26,7 +26,7 @@
 15. [Entity Type Reference](#10-entity-type-reference)
 16. [Appendix B — Directory Layout (Target State)](#appendix-b--directory-layout-target-state)
 
----
+--- 
 
 ## Start Here
 

@@ -16,3 +16,17 @@ test("skips unknown labels", async () => {
   const spans = await detectLocal("foo@bar.com", ["PERSON"], { enableEntropy: false });
   assert.equal(spans.length, 0);
 });
+
+test("email beats UPI handle on dotted-domain address", async () => {
+  const spans = await detectLocal("pay foo@bar.com", ["EMAIL_ADDRESS", "IN_UPI_ID"], { enableEntropy: false });
+  assert.equal(
+    spans.some((s) => s.label === "EMAIL_ADDRESS" && s.end - s.start === "foo@bar.com".length),
+    true
+  );
+});
+
+test("UPI handle without a TLD is not flagged as email", async () => {
+  const spans = await detectLocal("pay user@okicici", ["EMAIL_ADDRESS", "IN_UPI_ID"], { enableEntropy: false });
+  assert.equal(spans.some((s) => s.label === "EMAIL_ADDRESS"), false);
+  assert.equal(spans.some((s) => s.label === "IN_UPI_ID"), true);
+});

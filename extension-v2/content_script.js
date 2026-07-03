@@ -5,11 +5,15 @@ import { resolvePlaceholder, saveToVault } from "./vault.js";
 
 const PLACEHOLDER_RE = /\[([A-Z_]+_\d+)\]/g;
 let suppressNextPaste = false;
+let suppressNextSend = false;
+let suppressNextSendClick = false;
+let suppressNextSubmit = false;
 let allowNextSendUntil = 0;
 const HOST = window.location.hostname;
 let vaultNearLimitToastShown = false;
 let attachmentWarningShownAt = 0;
 let configCache = null;
+let nerNoticeShown = false;
 
 const SITE_SELECTORS = [
   {
@@ -69,6 +73,34 @@ async function getConfig() {
   return configCache;
 }
 
+void getConfig();
+
+function blockEvent(event) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
+function triggerComposerSend(target) {
+  allowNextSendUntil = Date.now() + 500;
+  const site = getSiteConfig();
+  const sendBtn = site?.sendButton ? queryFromList(site.sendButton) : null;
+  if (sendBtn instanceof HTMLElement) {
+    sendBtn.click();
+    return;
+  }
+  const composer = target || findActiveComposer();
+  if (!composer) return;
+  suppressNextSend = true;
+  composer.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true })
+  );
+}
+
+function clickSendButton(target) {
+  const button = target instanceof HTMLElement ? target : target?.closest?.("button");
+  if (button instanceof HTMLElement) button.click();
+}
+
 function isSiteAllowed(config) {
   const allowedSites = Array.isArray(config.sites) ? config.sites : DEFAULT_CONFIG.sites;
   return allowedSites.some((site) => HOST === site || HOST.endsWith(`.${site}`));
@@ -102,6 +134,25 @@ function buildMaskedText(text, spans) {
   return { maskedText: output, replacements };
 }
 
+async function restorePlaceholders(text) {
+  if (typeof text !== "string") return { restored: text, changed: false };
+  const tokens = text.match(PLACEHOLDER_RE);
+  if (!tokens || tokens.length === 0) return { restored: text, changed: false };
+  const uniqueTokens = [...new Set(tokens)];
+  const resolvedPairs = await Promise.all(
+    uniqueTokens.map(async (token) => [token, await resolvePlaceholder(token)])
+  );
+  const resolvedMap = new Map(
+    resolvedPairs.filter(([, value]) => typeof value === "string" && value.length > 0)
+  );
+  if (resolvedMap.size === 0) return { restored: text, changed: false };
+  let restored = text;
+  for (const [token, value] of resolvedMap.entries()) {
+    restored = restored.split(token).join(value);
+  }
+  return { restored, changed: restored !== text };
+}
+
 async function detectNerWithTimeout(text, mode, timeoutMs) {
   try {
     const response = await Promise.race([
@@ -110,11 +161,13 @@ async function detectNerWithTimeout(text, mode, timeoutMs) {
     ]);
     return {
       entities: Array.isArray(response?.entities) ? response.entities : [],
+      modelStatus: response?.modelStatus,
       timedOut: false
     };
   } catch (_error) {
     return {
       entities: [],
+      modelStatus: undefined,
       timedOut: true
     };
   }
@@ -147,6 +200,10 @@ async function detect(text, enabledEntities, detectorMode, mode, config) {
 
   const timeoutMs = mode === "send" ? 500 : 3000;
   const nerResult = await detectNerWithTimeout(text, mode, timeoutMs);
+  if (!nerNoticeShown && nerResult.modelStatus === "loading") {
+    nerNoticeShown = true;
+    showToast("Downloading NER model (~110 MB). Tier 1 protection is active now.");
+  }
   const enabledSet = new Set(enabledEntities);
   const filteredNer = nerResult.entities.filter((span) => enabledSet.has(span.label));
   return {
@@ -383,6 +440,30 @@ function showToast(message) {
   node.__hideTimer = window.setTimeout(() => node.remove(), 3500);
 }
 
+function showToastWithUndo(message, onUndo) {
+  showToast(message);
+  const node = document.getElementById("__pii_guard_toast");
+  if (!node) return;
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.textContent = "Undo";
+  undo.style.marginLeft = "10px";
+  undo.style.background = "transparent";
+  undo.style.color = "#93c5fd";
+  undo.style.border = "1px solid #93c5fd";
+  undo.style.borderRadius = "6px";
+  undo.style.cursor = "pointer";
+  undo.style.fontSize = "12px";
+  undo.style.padding = "2px 8px";
+  undo.addEventListener("click", () => {
+    onUndo?.();
+    node.remove();
+  });
+  node.appendChild(undo);
+  window.clearTimeout(node.__hideTimer);
+  node.__hideTimer = window.setTimeout(() => node.remove(), 5000);
+}
+
 function maybeShowAttachmentWarning() {
   const now = Date.now();
   if (now - attachmentWarningShownAt < 5000) return;
@@ -392,72 +473,113 @@ function maybeShowAttachmentWarning() {
 
 window.addEventListener(
   "paste",
-  async (event) => {
-    const config = await getConfig();
-    if (!isSiteAllowed(config)) return;
+  (event) => {
     if (suppressNextPaste) {
       suppressNextPaste = false;
       return;
     }
     const clipText = event.clipboardData?.getData("text/plain");
     if (!clipText) return;
-    const result = await sanitizeText(clipText, "paste");
-    if (!result.changed) return;
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
     const target = findEditableTarget(event);
-    if (target) writeTextToEditable(target, result.maskedText);
-    showToast(`${result.replacements.length} item(s) redacted`);
+    if (!target) return;
+
+    // preventDefault must run synchronously; async handlers cannot cancel native paste.
+    blockEvent(event);
+
+    void (async () => {
+      const config = await getConfig();
+      if (!isSiteAllowed(config)) {
+        writeTextToEditable(target, clipText);
+        return;
+      }
+      const result = await sanitizeText(clipText, "paste");
+      writeTextToEditable(target, result.changed ? result.maskedText : clipText);
+      if (!result.changed) return;
+      showToastWithUndo(`${result.replacements.length} item(s) redacted`, () => {
+        suppressNextPaste = true;
+        writeTextToEditable(target, clipText);
+      });
+    })();
   },
   true
 );
 
 window.addEventListener(
   "keydown",
-  async (event) => {
-    const config = await getConfig();
-    if (!isSiteAllowed(config)) return;
+  (event) => {
     if (event.key !== "Enter" || event.shiftKey) return;
+    if (suppressNextSend) {
+      suppressNextSend = false;
+      return;
+    }
+    if (Date.now() < allowNextSendUntil) return;
     const target = findEditableTarget(event);
     if (!target) return;
-    const result = await sanitizeComposerForSend(target, "Press Enter");
-    if (!result.changed && !result.blocked) return;
 
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    blockEvent(event);
+
+    void (async () => {
+      const config = await getConfig();
+      if (!isSiteAllowed(config)) {
+        suppressNextSend = true;
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true })
+        );
+        return;
+      }
+      const result = await sanitizeComposerForSend(target, "Press Enter");
+      if (result.blocked) return;
+      if (!result.changed) triggerComposerSend(target);
+    })();
   },
   true
 );
 
 window.addEventListener(
   "click",
-  async (event) => {
-    const config = await getConfig();
-    if (!isSiteAllowed(config)) return;
+  (event) => {
     const target = event.composedPath?.()[0] || event.target;
     if (!isLikelySendButton(target)) return;
-    const activeComposer = findActiveComposer();
-    if (!activeComposer) {
-      await updateHealthSignals({ selectorMiss: true, sendObserved: true });
+    if (suppressNextSendClick) {
+      suppressNextSendClick = false;
       return;
     }
-    const result = await sanitizeComposerForSend(activeComposer, "Click Send");
-    if (!result.changed && !result.blocked) return;
+    if (Date.now() < allowNextSendUntil) return;
+    const activeComposer = findActiveComposer();
+    if (!activeComposer) {
+      void updateHealthSignals({ selectorMiss: true, sendObserved: true });
+      return;
+    }
 
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    blockEvent(event);
+
+    void (async () => {
+      const config = await getConfig();
+      if (!isSiteAllowed(config)) {
+        suppressNextSendClick = true;
+        clickSendButton(target);
+        return;
+      }
+      const result = await sanitizeComposerForSend(activeComposer, "Click Send");
+      if (result.blocked) return;
+      if (!result.changed) {
+        suppressNextSendClick = true;
+        clickSendButton(target);
+      }
+    })();
   },
   true
 );
 
 window.addEventListener(
   "submit",
-  async (event) => {
-    const config = await getConfig();
-    if (!isSiteAllowed(config)) return;
+  (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
+    if (suppressNextSubmit) {
+      suppressNextSubmit = false;
+      return;
+    }
     const activation = navigator.userActivation;
     const hasUserActivation = !activation || activation.isActive;
     if (!event.isTrusted || !hasUserActivation) {
@@ -466,11 +588,24 @@ window.addEventListener(
       return;
     }
     if (Date.now() < allowNextSendUntil) return;
-    const editable = findActiveComposer();
-    const result = await sanitizeComposerForSend(editable, "Submit");
-    if (!result.changed && !result.blocked) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+
+    blockEvent(event);
+
+    void (async () => {
+      const config = await getConfig();
+      if (!isSiteAllowed(config)) {
+        suppressNextSubmit = true;
+        form.requestSubmit();
+        return;
+      }
+      const editable = findActiveComposer();
+      const result = await sanitizeComposerForSend(editable, "Submit");
+      if (result.blocked) return;
+      if (!result.changed) {
+        suppressNextSubmit = true;
+        form.requestSubmit();
+      }
+    })();
   },
   true
 );
@@ -497,25 +632,27 @@ window.addEventListener(
     const config = await getConfig();
     if (!isSiteAllowed(config)) return;
     const selection = window.getSelection()?.toString() || "";
-    const tokens = selection.match(PLACEHOLDER_RE);
-    if (!tokens || tokens.length === 0) return;
-    const uniqueTokens = [...new Set(tokens)];
-    const resolvedPairs = await Promise.all(
-      uniqueTokens.map(async (token) => [token, await resolvePlaceholder(token)])
-    );
-    const resolvedMap = new Map(resolvedPairs.filter(([, value]) => typeof value === "string" && value.length > 0));
-    if (resolvedMap.size === 0) return;
-
-    let restored = selection;
-    for (const [token, value] of resolvedMap.entries()) {
-      restored = restored.split(token).join(value);
-    }
-    if (restored === selection) return;
+    const { restored, changed } = await restorePlaceholders(selection);
+    if (!changed) return;
     suppressNextPaste = true;
     window.dispatchEvent(new CustomEvent("__ss_resolved", { detail: { text: restored } }));
   },
   true
 );
+
+window.addEventListener("__ss_write_request", async (event) => {
+  const detail = event?.detail;
+  if (!detail || typeof detail.text !== "string") return;
+  const config = await getConfig();
+  let restored = detail.text;
+  if (isSiteAllowed(config)) {
+    const result = await restorePlaceholders(detail.text);
+    restored = result.restored;
+  }
+  window.dispatchEvent(
+    new CustomEvent("__ss_write_resolved", { detail: { id: detail.id, text: restored } })
+  );
+});
 
 window.addEventListener(
   "drop",

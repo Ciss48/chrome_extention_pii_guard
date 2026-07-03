@@ -26,7 +26,7 @@ export const PATTERNS = [
   { label: "IN_PAN", regex: /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g, guard: undefined, tier: 1 },
   { label: "IN_GSTIN", regex: /\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/g, guard: undefined, tier: 1 },
   { label: "IN_IFSC", regex: /\b[A-Z]{4}0[A-Z0-9]{6}\b/g, guard: "0", tier: 1 },
-  { label: "IN_UPI_ID", regex: /\b[a-z0-9.\-_]{2,}@[a-z]{2,}\b/gi, guard: "@", tier: 1 },
+  { label: "IN_UPI_ID", regex: /\b[a-z0-9.\-_]{2,}@[a-z]{2,}(?!\.)\b/gi, guard: "@", tier: 1 },
   { label: "IN_VOTER_ID", regex: /\b[A-Z]{3}[0-9]{7}\b/g, guard: undefined, tier: 1 },
   { label: "IN_PASSPORT", regex: /\b[A-Z][0-9]{7}\b/g, guard: undefined, tier: 1 },
   { label: "IN_VEHICLE_REG", regex: /\b[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{1,3}[ -]?\d{4}\b/g, guard: undefined, tier: 1 },

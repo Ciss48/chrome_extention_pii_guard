@@ -1,5 +1,5 @@
 import { compilePatterns, LARGE_TEXT_SKIP_LABELS } from "../patterns.js";
-import { isValidAadhaar, isValidLuhn, isValidPan, isValidPhone, isValidUsSsn } from "../validators.js";
+import { isValidAadhaar, isValidLuhn, isValidPan, isValidPhone, isValidUpi, isValidUsSsn } from "../validators.js";
 
 const COMPILED = compilePatterns();
 const REGEX_BUDGET_MS = 100;
@@ -21,6 +21,7 @@ function isValidByLabel(label, value) {
   if (label === "IN_PAN") return isValidPan(value);
   if (label === "US_SSN") return isValidUsSsn(value);
   if (label === "PHONE_NUMBER") return isValidPhone(value);
+  if (label === "IN_UPI_ID") return isValidUpi(value);
   return true;
 }
 

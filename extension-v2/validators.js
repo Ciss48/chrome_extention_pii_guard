@@ -58,5 +58,18 @@ export function isValidUsSsn(value) {
 
 export function isValidPhone(value) {
   const digits = normalizeDigits(value);
-  return digits.length >= 10 && digits.length <= 15;
+  if (digits.length < 10 || digits.length > 15) return false;
+  if (digits.length >= 13 && digits.length <= 19 && isValidLuhn(value)) return false;
+  if (digits.length === 12 && isValidAadhaar(value)) return false;
+  if (/\d{4}[-\s]\d{4}[-\s]\d{4}/.test(value)) return false;
+  const hasPhoneFormatting = /[+()\s-]/.test(value);
+  if (digits.length >= 12 && !hasPhoneFormatting) return false;
+  return true;
+}
+
+export function isValidUpi(value) {
+  const at = value.lastIndexOf("@");
+  if (at <= 0) return false;
+  const domain = value.slice(at + 1);
+  return domain.length > 0 && !domain.includes(".");
 }

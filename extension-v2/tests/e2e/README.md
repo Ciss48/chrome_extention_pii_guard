@@ -1,12 +1,19 @@
-# E2E Plan (Playwright)
+# E2E Tests (Playwright)
 
-This folder is reserved for cross-site E2E tests:
+Run locally with a real Chrome profile (requires network + ChatGPT access):
 
-- ChatGPT: paste, typed-send, copy-restore
-- Claude: paste, typed-send, copy-restore
-- Gemini: paste, typed-send, copy-restore
-- Grok: paste, typed-send, copy-restore
+```bash
+cd extension-v2
+npx playwright install chromium
+npm run test:e2e
+```
 
-Suggested command once Playwright is installed:
+## Covered
 
-`npx playwright test`
+- `chatgpt.spec.mjs` — paste masking golden path (with manual fallback note if selectors drift)
+
+## TODO
+
+- Claude / Gemini / Grok variants
+- Typed-send guard
+- Copy-restore round-trip

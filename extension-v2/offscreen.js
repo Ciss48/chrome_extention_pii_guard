@@ -1,3 +1,14 @@
+import { pipeline, env } from "./vendor/transformers.bundle.js";
+import { mapNerTagToLabel, mergeAdjacentSpans } from "./detector/ner-normalize.mjs";
+
+env.allowLocalModels = false;
+env.allowRemoteModels = true;
+env.useBrowserCache = true;
+env.backends.onnx.wasm.wasmPaths = chrome.runtime.getURL("vendor/");
+// TODO: replace "main" with the pinned commit hash from
+// https://huggingface.co/Xenova/bert-base-NER/commits/main once confirmed.
+const NER_MODEL_REVISION = "main";
+
 let modelStatus = "idle";
 let lastRunAt = 0;
 let lastEntityCount = 0;
@@ -41,12 +52,9 @@ async function ensurePipeline() {
   pipelineInitAttempted = true;
   modelStatus = "loading";
   try {
-    // Optional local bundle path. If unavailable, we fail open to heuristics.
-    const mod = await import("./vendor/transformers.bundle.js");
-    const pipelineFactory = mod?.pipeline || mod?.default?.pipeline;
-    if (typeof pipelineFactory !== "function") throw new Error("pipeline factory missing");
-    nerPipeline = await pipelineFactory("token-classification", "Xenova/bert-base-NER", {
-      revision: "main"
+    nerPipeline = await pipeline("token-classification", "Xenova/bert-base-NER", {
+      revision: NER_MODEL_REVISION,
+      quantized: true
     });
     modelStatus = "ready";
     return nerPipeline;
@@ -57,19 +65,11 @@ async function ensurePipeline() {
   }
 }
 
-function mapNerTagToLabel(rawTag) {
-  const tag = String(rawTag || "").replace(/^B-/, "").replace(/^I-/, "").toUpperCase();
-  if (tag === "PER" || tag === "PERSON") return "PERSON";
-  if (tag === "LOC" || tag === "LOCATION") return "LOCATION";
-  if (tag === "ORG" || tag === "ORGANIZATION") return "ORGANIZATION";
-  return null;
-}
-
 async function detectModelEntities(text) {
-  const pipeline = await ensurePipeline();
-  if (!pipeline) return [];
+  const ner = await ensurePipeline();
+  if (!ner) return [];
   try {
-    const raw = await pipeline(text, { ignore_labels: ["O"] });
+    const raw = await ner(text, { ignore_labels: ["O"] });
     if (!Array.isArray(raw)) return [];
     const spans = [];
     for (const entity of raw) {
@@ -80,7 +80,7 @@ async function detectModelEntities(text) {
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
       pushSpan(spans, start, end, label, Number(entity?.score || 0.6));
     }
-    return spans;
+    return mergeAdjacentSpans(spans, text);
   } catch (_error) {
     modelStatus = "heuristic";
     return [];

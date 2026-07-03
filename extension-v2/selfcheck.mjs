@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = process.cwd();
-const extDir = path.join(root, "extension-v2");
+const extDir = path.dirname(fileURLToPath(import.meta.url));
 
 function assert(condition, message) {
   if (!condition) {
@@ -47,11 +47,15 @@ async function run() {
   assert(/new Set\(tokens\)/.test(content), "copy restore should dedupe placeholders before vault lookup");
   assert(/PII Guard does not scan attachments/.test(content), "content_script.js must include attachment warning toast");
   assert(/function isSiteAllowed/.test(content), "content_script.js must centralize site allowlist checks");
+  assert(/__ss_write_request/.test(content), "content_script.js must answer programmatic-copy restore requests");
+  assert(/function restorePlaceholders/.test(content), "content_script.js must expose shared placeholder restorer");
   assert(/Programmatic send detected/.test(content), "content_script.js must warn on programmatic send fallback");
   assert(/role", "status"/.test(content) && /aria-live", "polite"/.test(content), "content toast should be screen-reader friendly");
   const vaultPath = path.join(extDir, "vault.js");
   const vaultCode = fs.readFileSync(vaultPath, "utf8");
   assert(/withStorageQueue/.test(vaultCode), "vault.js must serialize storage writes with queue");
+  const interceptorCode = fs.readFileSync(path.join(extDir, "clipboard_interceptor.js"), "utf8");
+  assert(/navigator\.clipboard/.test(interceptorCode) && /writeText/.test(interceptorCode), "clipboard_interceptor.js must patch navigator.clipboard.writeText");
   const detectorPath = path.join(extDir, "detector", "local-detector.js");
   const detectorCode = fs.readFileSync(detectorPath, "utf8");
   assert(/REGEX_BUDGET_MS\s*=\s*100/.test(detectorCode), "local detector must enforce regex runtime budget");
