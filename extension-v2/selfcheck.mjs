@@ -62,12 +62,13 @@ async function run() {
   const offscreenPath = path.join(extDir, "offscreen.js");
   const offscreenCode = fs.readFileSync(offscreenPath, "utf8");
   assert(/label,\s*start,\s*end,\s*score,\s*source:\s*"ner"/.test(offscreenCode), "offscreen NER spans must use label/source fields");
+  assert(/numThreads\s*=\s*1/.test(offscreenCode), "offscreen ONNX must use single-thread WASM for MV3");
   assert(/lastRunAt/.test(offscreenCode) && /lastEntityCount/.test(offscreenCode), "offscreen should track NER run telemetry");
   const backgroundPath = path.join(extDir, "background.js");
   const backgroundCode = fs.readFileSync(backgroundPath, "utf8");
   assert(/stats:updated/.test(backgroundCode), "background.js must handle stats:updated badge refresh");
   assert(/ner:status/.test(backgroundCode), "background.js must handle ner:status");
-  assert(/ENTITY_LABELS/.test(backgroundCode), "background default config should initialize entity toggles");
+  assert(/DEFAULT_CONFIG/.test(backgroundCode), "background default config should initialize entity toggles");
   const popupJsPath = path.join(extDir, "popup", "popup.js");
   const popupJsCode = fs.readFileSync(popupJsPath, "utf8");
   assert(/Confirm reveal/.test(popupJsCode), "popup vault reveal should require click-to-confirm");

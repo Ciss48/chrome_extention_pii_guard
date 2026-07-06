@@ -1,4 +1,4 @@
-import { ENTITY_LABELS } from "./patterns.js";
+import { DEFAULT_CONFIG, overlapResolver, buildMaskedText, getTodayKey, isExtensionContextValid } from "./common.js";
 import { detectLocal } from "./detector/local-detector.js";
 import { detectWithPresidio } from "./detector/presidio-detector.js";
 import { resolvePlaceholder, saveToVault } from "./vault.js";
@@ -46,15 +46,6 @@ const SITE_SELECTORS = [
   }
 ];
 
-const DEFAULT_CONFIG = {
-  detector: "local",
-  entities: Object.fromEntries(ENTITY_LABELS.map((label) => [label, true])),
-  vaultTtlMinutes: 15,
-  nerEnabled: true,
-  blockOnUncertain: false,
-  sites: ["chatgpt.com", "claude.ai", "gemini.google.com", "grok.com"]
-};
-
 function getEnabledEntities(config) {
   return Object.entries(config.entities || {})
     .filter(([, enabled]) => Boolean(enabled))
@@ -63,14 +54,23 @@ function getEnabledEntities(config) {
 
 async function getConfig() {
   if (configCache) return configCache;
-  const result = await chrome.storage.local.get(["config"]);
-  if (!result.config) {
-    await chrome.storage.local.set({ config: DEFAULT_CONFIG });
+  if (!isExtensionContextValid()) {
     configCache = { ...DEFAULT_CONFIG };
     return configCache;
   }
-  configCache = { ...DEFAULT_CONFIG, ...result.config, entities: { ...DEFAULT_CONFIG.entities, ...(result.config.entities || {}) } };
-  return configCache;
+  try {
+    const result = await chrome.storage.local.get(["config"]);
+    if (!result.config) {
+      await chrome.storage.local.set({ config: DEFAULT_CONFIG });
+      configCache = { ...DEFAULT_CONFIG };
+      return configCache;
+    }
+    configCache = { ...DEFAULT_CONFIG, ...result.config, entities: { ...DEFAULT_CONFIG.entities, ...(result.config.entities || {}) } };
+    return configCache;
+  } catch {
+    configCache = { ...DEFAULT_CONFIG };
+    return configCache;
+  }
 }
 
 void getConfig();
@@ -104,34 +104,6 @@ function clickSendButton(target) {
 function isSiteAllowed(config) {
   const allowedSites = Array.isArray(config.sites) ? config.sites : DEFAULT_CONFIG.sites;
   return allowedSites.some((site) => HOST === site || HOST.endsWith(`.${site}`));
-}
-
-function overlapResolver(spans) {
-  const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end || b.score - a.score);
-  const picked = [];
-  for (const span of sorted) {
-    const hasOverlap = picked.some((p) => !(span.end <= p.start || span.start >= p.end));
-    if (!hasOverlap) picked.push(span);
-  }
-  return picked.sort((a, b) => a.start - b.start);
-}
-
-function buildMaskedText(text, spans) {
-  let output = "";
-  let cursor = 0;
-  const replacements = [];
-  const counters = new Map();
-  for (const span of spans) {
-    output += text.slice(cursor, span.start);
-    const count = counters.get(span.label) || 0;
-    const placeholder = `[${span.label}_${count}]`;
-    counters.set(span.label, count + 1);
-    replacements.push({ placeholder, original: text.slice(span.start, span.end), label: span.label });
-    output += placeholder;
-    cursor = span.end;
-  }
-  output += text.slice(cursor);
-  return { maskedText: output, replacements };
 }
 
 async function restorePlaceholders(text) {
@@ -235,23 +207,15 @@ async function sanitizeText(text, mode) {
   return { changed: true, ...masked, traceId, mode, uncertain: detection.uncertain };
 }
 
-function bumpToday(stats) {
-  const now = new Date();
-  const key = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-  return key;
-}
-
 async function bumpStats(replacements) {
-  const dateKey = bumpToday();
-  const data = await chrome.storage.local.get(["stats"]);
-  const stats = data.stats || { totalBlocked: 0, today: {}, patternStats: {} };
-  stats.totalBlocked += replacements.length;
-  stats.today[dateKey] = (stats.today[dateKey] || 0) + replacements.length;
-  for (const r of replacements) {
-    stats.patternStats[r.label] = (stats.patternStats[r.label] || 0) + 1;
-  }
-  await chrome.storage.local.set({ stats });
+  if (!isExtensionContextValid()) return;
   try {
+    const dateKey = getTodayKey();
+    const data = await chrome.storage.local.get(["stats"]);
+    const stats = data.stats || { totalBlocked: 0, today: {} };
+    stats.totalBlocked += replacements.length;
+    stats.today[dateKey] = (stats.today[dateKey] || 0) + replacements.length;
+    await chrome.storage.local.set({ stats });
     await chrome.runtime.sendMessage({ action: "stats:updated" });
   } catch (_error) {
     // Ignore badge update failure.
@@ -265,23 +229,28 @@ function defaultHealthSignals() {
 }
 
 async function updateHealthSignals(update) {
-  const data = await chrome.storage.local.get(["healthSignals"]);
-  const healthSignals = data.healthSignals || defaultHealthSignals();
-  const host = HOST;
-  const hostState = healthSignals.hosts[host] || {
-    sendsObserved: 0,
-    selectorMissCount: 0,
-    lastRedactionAt: 0,
-    staleBannerDismissedAt: 0
-  };
-  if (update.sendObserved) hostState.sendsObserved += 1;
-  if (update.selectorMiss) hostState.selectorMissCount += 1;
-  if (update.redactionCount > 0) {
-    hostState.lastRedactionAt = Date.now();
-    hostState.selectorMissCount = 0;
+  if (!isExtensionContextValid()) return;
+  try {
+    const data = await chrome.storage.local.get(["healthSignals"]);
+    const healthSignals = data.healthSignals || defaultHealthSignals();
+    const host = HOST;
+    const hostState = healthSignals.hosts[host] || {
+      sendsObserved: 0,
+      selectorMissCount: 0,
+      lastRedactionAt: 0,
+      staleBannerDismissedAt: 0
+    };
+    if (update.sendObserved) hostState.sendsObserved += 1;
+    if (update.selectorMiss) hostState.selectorMissCount += 1;
+    if (update.redactionCount > 0) {
+      hostState.lastRedactionAt = Date.now();
+      hostState.selectorMissCount = 0;
+    }
+    healthSignals.hosts[host] = hostState;
+    await chrome.storage.local.set({ healthSignals });
+  } catch (_error) {
+    // Extension context invalidated or storage unavailable.
   }
-  healthSignals.hosts[host] = hostState;
-  await chrome.storage.local.set({ healthSignals });
 }
 
 function findEditableTarget(event) {
@@ -343,25 +312,20 @@ function readTextFromEditable(target) {
 function writeTextToEditable(target, text) {
   if (target.isContentEditable) {
     target.focus();
-    // Prefer native insertText to preserve editor undo/redo integration.
-    if (document.execCommand && document.execCommand("selectAll", false)) {
-      if (document.execCommand("insertText", false, text)) {
-        target.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
-        return;
-      }
-    }
     const selection = window.getSelection();
-    if (selection && selection.rangeCount > 0) {
-      const range = selection.getRangeAt(0);
-      range.selectNodeContents(target);
-      range.deleteContents();
-      range.insertNode(document.createTextNode(text));
-      range.collapse(false);
-      selection.removeAllRanges();
-      selection.addRange(range);
-    } else {
-      target.textContent = text;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    if (document.execCommand && document.execCommand("insertText", false, text)) {
+      target.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+      return;
     }
+    range.deleteContents();
+    range.insertNode(document.createTextNode(text));
+    range.collapse(false);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
     target.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, data: text, inputType: "insertText" }));
     target.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
     return;
@@ -455,7 +419,9 @@ function showToastWithUndo(message, onUndo) {
   undo.style.cursor = "pointer";
   undo.style.fontSize = "12px";
   undo.style.padding = "2px 8px";
-  undo.addEventListener("click", () => {
+  undo.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
     onUndo?.();
     node.remove();
   });
@@ -496,8 +462,8 @@ window.addEventListener(
       writeTextToEditable(target, result.changed ? result.maskedText : clipText);
       if (!result.changed) return;
       showToastWithUndo(`${result.replacements.length} item(s) redacted`, () => {
-        suppressNextPaste = true;
-        writeTextToEditable(target, clipText);
+        const composer = findActiveComposer() || target;
+        writeTextToEditable(composer, clipText);
       });
     })();
   },
@@ -681,12 +647,18 @@ window.addEventListener(
   true
 );
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
-  if (changes.config) {
-    const next = changes.config.newValue;
-    configCache = next
-      ? { ...DEFAULT_CONFIG, ...next, entities: { ...DEFAULT_CONFIG.entities, ...(next.entities || {}) } }
-      : null;
+try {
+  if (isExtensionContextValid()) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes.config) {
+        const next = changes.config.newValue;
+        configCache = next
+          ? { ...DEFAULT_CONFIG, ...next, entities: { ...DEFAULT_CONFIG.entities, ...(next.entities || {}) } }
+          : null;
+      }
+    });
   }
-});
+} catch {
+  // Extension context invalidated.
+}

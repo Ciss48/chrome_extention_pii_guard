@@ -1,25 +1,22 @@
 import { cleanupVault } from "./vault.js";
-import { ENTITY_LABELS } from "./patterns.js";
-
-const DEFAULT_CONFIG = {
-  detector: "local",
-  entities: Object.fromEntries(ENTITY_LABELS.map((label) => [label, true])),
-  vaultTtlMinutes: 15,
-  nerEnabled: true,
-  blockOnUncertain: false,
-  sites: ["chatgpt.com", "claude.ai", "gemini.google.com", "grok.com"]
-};
+import { DEFAULT_CONFIG, getTodayKey } from "./common.js";
 
 chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    if (await chrome.offscreen.hasDocument?.()) {
+      await chrome.offscreen.closeDocument();
+    }
+  } catch {
+    // Ignore stale offscreen cleanup failures.
+  }
   const existing = await chrome.storage.local.get(["config", "stats"]);
   if (!existing.config) {
     await chrome.storage.local.set({ config: DEFAULT_CONFIG });
   }
   if (!existing.stats) {
-    await chrome.storage.local.set({ stats: { totalBlocked: 0, today: {}, patternStats: {} } });
+    await chrome.storage.local.set({ stats: { totalBlocked: 0, today: {} } });
   }
   chrome.alarms.create("vault-gc", { periodInMinutes: 5 });
-  chrome.alarms.create("weekly-summary", { periodInMinutes: 60 * 24 * 7 });
   await updateBadgeFromStats();
 });
 
@@ -66,11 +63,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   return true;
 });
-
-function getTodayKey() {
-  const now = new Date();
-  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-}
 
 async function updateBadgeFromStats() {
   const { stats } = await chrome.storage.local.get(["stats"]);

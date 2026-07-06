@@ -1,8 +1,21 @@
+import { isExtensionContextValid } from "./common.js";
+
 const VAULT_KEY = "vault.entries";
 const META_KEY = "vault.meta";
 const MAX_ENTRIES = 200;
 const MAX_BYTES = 2 * 1024 * 1024;
 let storageQueue = Promise.resolve();
+
+const EMPTY_STORE = {
+  entries: {},
+  meta: { lastSweepAt: 0, approximateBytes: 0 }
+};
+
+const EMPTY_USAGE = {
+  entryCount: 0,
+  approximateBytes: 0,
+  nearLimit: false
+};
 
 async function deriveKey() {
   const extensionId = chrome.runtime.id;
@@ -55,11 +68,28 @@ function approxBytes(entries) {
 }
 
 async function getStore() {
-  const result = await chrome.storage.local.get([VAULT_KEY, META_KEY]);
-  return {
-    entries: result[VAULT_KEY] || {},
-    meta: result[META_KEY] || { lastSweepAt: 0, approximateBytes: 0 }
-  };
+  if (!isExtensionContextValid()) return { ...EMPTY_STORE, entries: {}, meta: { ...EMPTY_STORE.meta } };
+  try {
+    const result = await chrome.storage.local.get([VAULT_KEY, META_KEY]);
+    return {
+      entries: result[VAULT_KEY] || {},
+      meta: result[META_KEY] || { lastSweepAt: 0, approximateBytes: 0 }
+    };
+  } catch {
+    return { ...EMPTY_STORE, entries: {}, meta: { ...EMPTY_STORE.meta } };
+  }
+}
+
+async function setStore(entries) {
+  if (!isExtensionContextValid()) return;
+  try {
+    await chrome.storage.local.set({
+      [VAULT_KEY]: entries,
+      [META_KEY]: { lastSweepAt: Date.now(), approximateBytes: approxBytes(entries) }
+    });
+  } catch {
+    // Extension context invalidated or storage unavailable.
+  }
 }
 
 function withStorageQueue(task) {
@@ -69,6 +99,7 @@ function withStorageQueue(task) {
 }
 
 export async function saveToVault(traceId, replacements, ttlMs = 15 * 60 * 1000) {
+  if (!isExtensionContextValid()) return { ...EMPTY_USAGE };
   return withStorageQueue(async () => {
     const { entries } = await getStore();
     const expiresAt = Date.now() + ttlMs;
@@ -86,10 +117,7 @@ export async function saveToVault(traceId, replacements, ttlMs = 15 * 60 * 1000)
     }
 
     const approximateBytes = approxBytes(entries);
-    await chrome.storage.local.set({
-      [VAULT_KEY]: entries,
-      [META_KEY]: { lastSweepAt: Date.now(), approximateBytes }
-    });
+    await setStore(entries);
     return {
       entryCount: Object.keys(entries).length,
       approximateBytes,
@@ -99,6 +127,7 @@ export async function saveToVault(traceId, replacements, ttlMs = 15 * 60 * 1000)
 }
 
 export async function resolvePlaceholder(placeholder) {
+  if (!isExtensionContextValid()) return null;
   const { entries } = await getStore();
   for (const traceId of Object.keys(entries)) {
     const entry = entries[traceId];
@@ -115,6 +144,7 @@ export async function resolvePlaceholder(placeholder) {
 }
 
 export async function cleanupVault() {
+  if (!isExtensionContextValid()) return;
   return withStorageQueue(async () => {
     const { entries } = await getStore();
     let changed = false;
@@ -124,16 +154,12 @@ export async function cleanupVault() {
         changed = true;
       }
     }
-    if (changed) {
-      await chrome.storage.local.set({
-        [VAULT_KEY]: entries,
-        [META_KEY]: { lastSweepAt: Date.now(), approximateBytes: approxBytes(entries) }
-      });
-    }
+    if (changed) await setStore(entries);
   });
 }
 
 export async function listVaultEntries() {
+  if (!isExtensionContextValid()) return [];
   const { entries } = await getStore();
   const rows = [];
   for (const [traceId, entry] of Object.entries(entries)) {
@@ -155,6 +181,7 @@ export async function listVaultEntries() {
 }
 
 export async function revealVaultTrace(traceId) {
+  if (!isExtensionContextValid()) return null;
   const { entries } = await getStore();
   const entry = entries[traceId];
   if (!entry || entry.expiresAt < Date.now()) return null;
@@ -163,6 +190,9 @@ export async function revealVaultTrace(traceId) {
 }
 
 export async function getVaultUsage() {
+  if (!isExtensionContextValid()) {
+    return { entryCount: 0, approximateBytes: 0, maxEntries: MAX_ENTRIES, maxBytes: MAX_BYTES, nearLimit: false };
+  }
   const { entries, meta } = await getStore();
   const approximateBytes = meta.approximateBytes || approxBytes(entries);
   const entryCount = Object.keys(entries).length;

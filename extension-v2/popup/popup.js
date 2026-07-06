@@ -1,21 +1,13 @@
 import { ENTITY_LABELS } from "../patterns.js";
+import { DEFAULT_CONFIG, overlapResolver, buildMaskedText } from "../common.js";
 import { getVaultUsage, listVaultEntries, revealVaultTrace } from "../vault.js";
 import { detectLocal } from "../detector/local-detector.js";
-
-const defaults = {
-  detector: "local",
-  entities: Object.fromEntries(ENTITY_LABELS.map((k) => [k, true])),
-  vaultTtlMinutes: 15,
-  nerEnabled: true,
-  blockOnUncertain: false,
-  sites: ["chatgpt.com", "claude.ai", "gemini.google.com", "grok.com"]
-};
 
 async function getConfig() {
   const data = await chrome.storage.local.get(["config", "stats", "healthSignals"]);
   return {
-    config: { ...defaults, ...(data.config || {}), entities: { ...defaults.entities, ...(data.config?.entities || {}) } },
-    stats: data.stats || { totalBlocked: 0, today: {}, patternStats: {} },
+    config: { ...DEFAULT_CONFIG, ...(data.config || {}), entities: { ...DEFAULT_CONFIG.entities, ...(data.config?.entities || {}) } },
+    stats: data.stats || { totalBlocked: 0, today: {} },
     healthSignals: data.healthSignals || { hosts: {} }
   };
 }
@@ -58,32 +50,6 @@ function normalizeSitesList(list) {
   return { normalized, invalid };
 }
 
-function overlapResolver(spans) {
-  const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end || b.score - a.score);
-  const picked = [];
-  for (const span of sorted) {
-    const hasOverlap = picked.some((p) => !(span.end <= p.start || span.start >= p.end));
-    if (!hasOverlap) picked.push(span);
-  }
-  return picked.sort((a, b) => a.start - b.start);
-}
-
-function buildMaskedText(text, spans) {
-  let output = "";
-  let cursor = 0;
-  const counters = new Map();
-  for (const span of spans) {
-    output += text.slice(cursor, span.start);
-    const count = counters.get(span.label) || 0;
-    const placeholder = `[${span.label}_${count}]`;
-    counters.set(span.label, count + 1);
-    output += placeholder;
-    cursor = span.end;
-  }
-  output += text.slice(cursor);
-  return output;
-}
-
 async function renderNerStatusLine(config) {
   const nerStatusLine = document.getElementById("nerStatusLine");
   const modeText = config.nerEnabled !== false ? "enabled" : "disabled";
@@ -121,12 +87,12 @@ async function importConfigFile(file) {
     throw new Error("Invalid config file");
   }
   const normalized = {
-    ...defaults,
+    ...DEFAULT_CONFIG,
     ...rawConfig,
-    entities: { ...defaults.entities, ...(rawConfig.entities || {}) }
+    entities: { ...DEFAULT_CONFIG.entities, ...(rawConfig.entities || {}) }
   };
-  const { normalized: sites } = normalizeSitesList(rawConfig.sites || defaults.sites);
-  normalized.sites = sites.length > 0 ? sites : [...defaults.sites];
+  const { normalized: sites } = normalizeSitesList(rawConfig.sites || DEFAULT_CONFIG.sites);
+  normalized.sites = sites.length > 0 ? sites : [...DEFAULT_CONFIG.sites];
   await setConfig(normalized);
 }
 
@@ -274,14 +240,14 @@ async function init() {
       output.textContent = "No entities detected.";
       return;
     }
-    const masked = buildMaskedText(input, resolved);
+    const { maskedText: masked } = buildMaskedText(input, resolved);
     output.textContent = `Detected: ${resolved.length}\n\n${masked}`;
   });
   const sitesInput = document.getElementById("sitesInput");
-  sitesInput.value = (config.sites || defaults.sites).join("\n");
+  sitesInput.value = (config.sites || DEFAULT_CONFIG.sites).join("\n");
   document.getElementById("saveSites").addEventListener("click", async () => {
     const { normalized, invalid } = normalizeSitesList(sitesInput.value.split(/\r?\n/));
-    config.sites = normalized.length > 0 ? normalized : [...defaults.sites];
+    config.sites = normalized.length > 0 ? normalized : [...DEFAULT_CONFIG.sites];
     await setConfig(config);
     sitesInput.value = config.sites.join("\n");
     healthBanner.textContent = invalid.length > 0 ? `Sites updated (${invalid.length} invalid ignored).` : "Sites updated.";

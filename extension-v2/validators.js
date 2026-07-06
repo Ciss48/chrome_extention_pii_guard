@@ -1,4 +1,4 @@
-export function normalizeDigits(value) {
+function normalizeDigits(value) {
   return value.replace(/[^\d]/g, "");
 }
 

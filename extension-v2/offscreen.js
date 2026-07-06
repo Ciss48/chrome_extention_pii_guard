@@ -5,6 +5,9 @@ env.allowLocalModels = false;
 env.allowRemoteModels = true;
 env.useBrowserCache = true;
 env.backends.onnx.wasm.wasmPaths = chrome.runtime.getURL("vendor/");
+// MV3 CSP blocks blob: workers; single-thread WASM avoids importScripts worker failures.
+env.backends.onnx.wasm.numThreads = 1;
+env.backends.onnx.wasm.proxy = false;
 // TODO: replace "main" with the pinned commit hash from
 // https://huggingface.co/Xenova/bert-base-NER/commits/main once confirmed.
 const NER_MODEL_REVISION = "main";

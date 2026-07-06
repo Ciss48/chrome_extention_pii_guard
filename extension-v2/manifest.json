@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PII Guard v2",
   "description": "Mask PII before sending prompts to AI chats.",
-  "version": "0.1.0.1",
+  "version": "0.1.0.2",
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
@@ -68,6 +68,7 @@
     },
     {
       "resources": [
+        "common.js",
         "content_script.js",
         "patterns.js",
         "validators.js",

@@ -35,8 +35,6 @@ export const PATTERNS = [
   { label: "IP_ADDRESS", regex: /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g, guard: ".", tier: 1 }
 ];
 
-export const PATTERN_GUARDS = Object.fromEntries(PATTERNS.map((p) => [p.label, p.guard]));
-
 export const LARGE_TEXT_SKIP_LABELS = new Set([
   "PHONE_NUMBER",
   "CREDIT_CARD",
