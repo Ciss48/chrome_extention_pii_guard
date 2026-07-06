@@ -1,29 +1,31 @@
 body {
   font-family: Arial, sans-serif;
   margin: 0;
-  min-width: 360px;
+  min-width: 320px;
+  max-width: 360px;
   color: #111827;
+  font-size: 13px;
 }
 
 main {
-  padding: 12px;
+  padding: 8px;
 }
 
 h1 {
-  margin: 0 0 12px;
-  font-size: 18px;
+  margin: 0 0 8px;
+  font-size: 16px;
 }
 
 h2 {
-  margin: 0 0 6px;
-  font-size: 14px;
+  margin: 0 0 4px;
+  font-size: 13px;
 }
 
 section {
   border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 8px;
-  margin-bottom: 10px;
+  border-radius: 6px;
+  padding: 6px;
+  margin-bottom: 8px;
 }
 
 label {
@@ -32,14 +34,15 @@ label {
 }
 
 #entities {
-  max-height: 150px;
+  max-height: 110px;
   overflow: auto;
 }
 
 #vaultList {
-  max-height: 120px;
+  max-height: 90px;
   overflow: auto;
-  padding-left: 16px;
+  padding-left: 14px;
+  margin: 4px 0 0;
 }
 
 #sitesInput {
@@ -60,23 +63,53 @@ label {
   background: #f9fafb;
   border: 1px solid #e5e7eb;
   border-radius: 6px;
-  padding: 8px;
-  min-height: 40px;
-  margin-top: 6px;
+  padding: 6px;
+  min-height: 32px;
+  margin-top: 4px;
+  font-size: 12px;
 }
 
 #healthBanner {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: #92400e;
   font-size: 12px;
 }
 
 #dismissHealthBanner {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 #nerStatusLine {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: 12px;
   color: #374151;
 }
+
+/* Vault action layout (ensure buttons visible) */
+.vault-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.vault-actions button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* Inline confirm row for Vault */
+.inline-confirm {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  margin-top:6px;
+  padding:6px;
+  background:#fff9f5;
+  border:1px solid #fde2d6;
+  border-radius:6px;
+}
+.inline-confirm[hidden] { display: none; }
+.inline-confirm button { padding:4px 8px; font-size:12px; }

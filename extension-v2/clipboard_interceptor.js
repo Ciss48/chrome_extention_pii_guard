@@ -20,7 +20,6 @@
     activeCopyEvent.clipboardData?.setData("text/plain", restored);
   });
 
-  // Programmatic copy path: AI "Copy" buttons call navigator.clipboard.writeText.
   const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]/;
   const clip = navigator.clipboard;
   if (clip && typeof clip.writeText === "function") {
@@ -50,4 +49,5 @@
       });
     };
   }
+
 })();

@@ -50,6 +50,45 @@
         <button id="saveSites" type="button">Save Sites</button>
       </section>
       <section>
+        <h2>Custom Rules</h2>
+        <div id="customRules">
+          <div id="ruleForm">
+            <input id="ruleId" type="hidden" />
+            <div>
+              <label>Label: <input id="ruleLabel" type="text" placeholder="CUSTOM_LABEL"/></label>
+            </div>
+            <div>
+              <label>Pattern: <input id="rulePattern" type="text" placeholder="\\bEMP-[0-9]{6}\\b"/></label>
+            </div>
+            <div>
+              <label>Flags: <input id="ruleFlags" type="text" placeholder="g"/></label>
+            </div>
+            <div>
+              <label>Mode:
+                <select id="ruleMode">
+                  <option value="redact">Redact</option>
+                  <option value="allowlist">Allowlist</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <label>Sites (one per line): <textarea id="ruleSites" rows="2" placeholder="example.com"></textarea></label>
+            </div>
+            <div>
+              <label><input id="ruleEnabled" type="checkbox" checked /> Enabled</label>
+            </div>
+            <div>
+              <button id="saveRule" type="button">Save Rule</button>
+              <button id="clearRule" type="button">Clear</button>
+            </div>
+          </div>
+          <div>
+            <h3>Existing rules</h3>
+            <ul id="rulesList"></ul>
+          </div>
+        </div>
+      </section>
+      <section>
         <h2>Stats</h2>
         <p id="statsLine">0 blocked</p>
         <p id="healthBanner" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -57,7 +96,17 @@
       </section>
       <section>
         <h2>Vault</h2>
-        <button id="refreshVault" type="button">Refresh</button>
+        <div class="vault-actions">
+          <button id="refreshVault" type="button">Refresh</button>
+          <button id="clearVault" type="button">Clear All</button>
+        </div>
+        <div id="clearConfirm" class="inline-confirm" hidden>
+          <span>Clear all vault entries? This cannot be undone.</span>
+          <div style="margin-left:auto; display:flex; gap:6px;">
+            <button id="clearConfirmCancel" type="button">Cancel</button>
+            <button id="clearConfirmOk" type="button">Confirm</button>
+          </div>
+        </div>
         <ul id="vaultList"></ul>
       </section>
       <section>

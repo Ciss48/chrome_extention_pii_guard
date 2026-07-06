@@ -1,5 +1,6 @@
 import { compilePatterns, LARGE_TEXT_SKIP_LABELS } from "../patterns.js";
 import { isValidAadhaar, isValidLuhn, isValidPan, isValidPhone, isValidUpi, isValidUsSsn } from "../validators.js";
+import { getCustomRules } from "../custom_rules.js";
 
 const COMPILED = compilePatterns();
 const REGEX_BUDGET_MS = 100;
@@ -28,9 +29,50 @@ function isValidByLabel(label, value) {
 export async function detectLocal(text, enabledEntities, options = {}) {
   const textLower = text.toLowerCase();
   const spans = [];
+  const allowlistRanges = [];
   const isLargeText = text.length > 5000;
   const startedAt = Date.now();
   let budgetExceeded = false;
+
+  // Apply custom rules first (redact / allowlist)
+  try {
+    const custom = await getCustomRules();
+    for (const rule of custom) {
+      try {
+        if (!rule || !rule.enabled) continue;
+        // site restriction
+        if (Array.isArray(rule.sites) && rule.sites.length > 0 && options.host) {
+          const host = String(options.host || "").toLowerCase();
+          const matchesHost = rule.sites.some((s) => host === s || host.endsWith(`.${s}`));
+          if (!matchesHost) continue;
+        }
+        const flags = rule.flags || "g";
+        const re = new RegExp(rule.pattern, flags.includes("g") ? flags : `g${flags}`);
+        let m;
+        if (rule.mode === "allowlist") {
+          while ((m = re.exec(text)) !== null) {
+            allowlistRanges.push([m.index, m.index + m[0].length]);
+            if (Date.now() - startedAt > REGEX_BUDGET_MS) break;
+          }
+        } else {
+          // redact mode by default
+          while ((m = re.exec(text)) !== null) {
+            spans.push({ start: m.index, end: m.index + m[0].length, label: rule.label || "CUSTOM", score: 1, source: "custom" });
+            if (Date.now() - startedAt > REGEX_BUDGET_MS) {
+              budgetExceeded = true;
+              break;
+            }
+          }
+        }
+      } catch (_e) {
+        // ignore invalid rules
+        continue;
+      }
+      if (budgetExceeded) break;
+    }
+  } catch (_e) {
+    // ignore storage failures
+  }
 
   for (const pattern of COMPILED) {
     if (Date.now() - startedAt > REGEX_BUDGET_MS) {
@@ -49,6 +91,17 @@ export async function detectLocal(text, enabledEntities, options = {}) {
         break;
       }
       const value = match[0];
+      // skip if overlapping allowlist
+      const start = match.index;
+      const end = match.index + value.length;
+      let overlapped = false;
+      for (const r of allowlistRanges) {
+        if (!(end <= r[0] || start >= r[1])) {
+          overlapped = true;
+          break;
+        }
+      }
+      if (overlapped) continue;
       if (!isValidByLabel(pattern.label, value)) continue;
       spans.push({
         start: match.index,

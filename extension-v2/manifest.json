@@ -13,6 +13,7 @@
   ],
   "host_permissions": [
     "*://chatgpt.com/*",
+    "*://chat.openai.com/*",
     "*://claude.ai/*",
     "*://gemini.google.com/*",
     "*://grok.com/*",
@@ -30,6 +31,7 @@
     {
       "matches": [
         "*://chatgpt.com/*",
+        "*://chat.openai.com/*",
         "*://claude.ai/*",
         "*://gemini.google.com/*",
         "*://grok.com/*"
@@ -42,6 +44,7 @@
     {
       "matches": [
         "*://chatgpt.com/*",
+        "*://chat.openai.com/*",
         "*://claude.ai/*",
         "*://gemini.google.com/*",
         "*://grok.com/*"
@@ -73,11 +76,13 @@
         "patterns.js",
         "validators.js",
         "vault.js",
+        "custom_rules.js",
         "detector/local-detector.js",
         "detector/presidio-detector.js"
       ],
       "matches": [
         "*://chatgpt.com/*",
+        "*://chat.openai.com/*",
         "*://claude.ai/*",
         "*://gemini.google.com/*",
         "*://grok.com/*"
