@@ -1,93 +1,101 @@
-# ChatbotExtension
+# PII Guard (ChatbotExtension)
 
+Browser extension that masks personally identifiable information (PII) before text is sent to AI chat sites. Detection runs locally in the browser by default; an optional Presidio backend is available for advanced NER.
 
+The extension lives in [`extension-v2/`](extension-v2/).
 
-## Getting started
+## Supported sites
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- [chatgpt.com](https://chatgpt.com)
+- [claude.ai](https://claude.ai)
+- [gemini.google.com](https://gemini.google.com)
+- [grok.com](https://grok.com)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Install (load unpacked)
 
-## Add your files
+No build step is required — the extension is plain JavaScript ES modules.
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+1. Open your browser extensions page:
+   - Chrome: `chrome://extensions`
+   - Edge: `edge://extensions`
+2. Enable **Developer mode**.
+3. Click **Load unpacked**.
+4. Select the `extension-v2/` folder in this repository.
+5. Pin **PII Guard v2** from the toolbar for quick access to settings.
 
-```
-cd existing_repo
-git remote add origin https://git.fpt.net/csoc/tech-data/app/chatbotextension.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-- [ ] [Set up project integrations](https://git.fpt.net/csoc/tech-data/app/chatbotextension/-/settings/integrations)
-
-## Collaborate with your team
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+After code changes, click **Reload** on the extension card on the extensions page.
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### Paste
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+When you paste text into a chat composer on a supported site, PII is replaced with indexed placeholders (for example `[EMAIL_ADDRESS_0]`) before it appears in the input box. A toast in the bottom-right confirms how many items were redacted.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### Send
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+When you press Enter or click Send, the composer is scanned again. If PII is found, the text is masked and the send is blocked once — press Send again to submit the sanitized version.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### Copy (Smart Restore)
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+When you copy an AI reply that contains placeholders, the extension can restore original values from the local vault so pasted text reads naturally again.
 
-## License
-For open source projects, say how it is licensed.
+### Attachments
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+File attachments are **not** scanned. A warning is shown if you attempt to send attachments.
+
+## Popup settings
+
+Click the extension icon to open the popup:
+
+| Setting | Description |
+| --- | --- |
+| **Detector → Local** | Default. All detection runs in the browser; no server required. |
+| **Detector → Presidio** | Opt-in. Uses a local backend at `http://127.0.0.1:9400/detect`; falls back to local detection if unavailable. |
+| **Vault TTL** | How long originals are kept for Smart Restore (15 / 30 / 60 minutes). |
+| **Enable Tier 2 NER** | Detects names, locations, and organizations in addition to regex-based patterns. |
+| **Block send if uncertain** | Paranoid mode — blocks send when NER times out on the send path. |
+| **Entities** | Toggle which PII types to mask. |
+| **Test Preview** | Paste sample text and preview masking without visiting a chat site. |
+| **Sites** | Add or remove hostnames where protection is active. |
+| **Vault** | Inspect stored placeholder → original mappings. |
+| **Export / Import Config** | Backup and restore settings. |
+
+## Detected entity types
+
+Emails, phone numbers, credit cards, IP addresses, US SSN, and Indian identifiers (Aadhaar, PAN, GSTIN, IFSC, UPI ID, voter ID, passport, vehicle registration, driving license). With NER enabled, person names, locations, and organizations are also detected.
+
+## Optional: Presidio backend
+
+Only needed if you select **Presidio** in the popup. The extension sends:
+
+```
+POST http://127.0.0.1:9400/detect
+Content-Type: application/json
+
+{ "text": "...", "entities": ["EMAIL_ADDRESS", "..."] }
+```
+
+There is no Presidio server in this repository — run your own service on port 9400, or stay on **Local** detection.
+
+## Quick try
+
+1. Load the extension (see [Install](#install-load-unpacked)).
+2. Open the popup → **Test Preview** → paste `Contact me at john@example.com or 555-123-4567` → **Run Preview**.
+3. Open a supported chat site and paste the same text — it should be masked automatically.
+
+## Development
+
+From the `extension-v2/` directory:
+
+```bash
+cd extension-v2
+npm test
+```
+
+This runs the self-check, unit tests, and ReDoS checks. E2E tests (Playwright) are planned — see [`extension-v2/tests/e2e/README.md`](extension-v2/tests/e2e/README.md).
+
+## Documentation
+
+- [`docs/plan.en.md`](docs/plan.en.md) — technical review and build plan
+- [`extension-v2/docs/cws-audit.md`](extension-v2/docs/cws-audit.md) — Chrome Web Store audit notes
+- [`extension-v2/docs/privacy-listing-copy.md`](extension-v2/docs/privacy-listing-copy.md) — privacy listing copy

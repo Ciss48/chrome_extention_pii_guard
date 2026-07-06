@@ -1,0 +1,17 @@
+{
+  "name": "pii-guard-extension-v2",
+  "version": "0.1.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "selfcheck": "node selfcheck.mjs",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:redos": "node scripts/redos-check.mjs",
+    "test:precision": "node scripts/precision.mjs",
+    "test:e2e": "playwright test",
+    "test": "node selfcheck.mjs && node --test tests/unit/*.test.mjs && node scripts/redos-check.mjs && node scripts/precision.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.0"
+  }
+}

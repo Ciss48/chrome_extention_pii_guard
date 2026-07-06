@@ -1,0 +1,24 @@
+# IDE / editor
+.cursor/
+.vscode/
+
+# Dependencies
+node_modules/
+
+# Environment / secrets
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Playwright (e2e)
+extension-v2/test-results/
+extension-v2/playwright-report/
+extension-v2/blob-report/
+extension-v2/tests/e2e/.playwright-profile/
+
+# OS
+.DS_Store
+Thumbs.db

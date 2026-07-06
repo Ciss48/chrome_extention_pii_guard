@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PII Guard</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>PII Guard</h1>
+      <section>
+        <h2>Detector</h2>
+        <label><input type="radio" name="detector" value="local" /> Local</label>
+        <label><input type="radio" name="detector" value="presidio" /> Presidio (opt-in)</label>
+      </section>
+      <section>
+        <h2>Vault TTL</h2>
+        <select id="vaultTtl">
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="60">60 minutes</option>
+        </select>
+      </section>
+      <section>
+        <h2>NER</h2>
+        <label>
+          <input id="nerEnabled" type="checkbox" />
+          Enable Tier 2 NER (PERSON/LOCATION/ORG)
+        </label>
+        <label>
+          <input id="blockOnUncertain" type="checkbox" />
+          Block send if uncertain (paranoid mode)
+        </label>
+        <p id="nerStatusLine" role="status" aria-live="polite" aria-atomic="true"></p>
+      </section>
+      <section>
+        <h2>Entities</h2>
+        <div id="entities"></div>
+      </section>
+      <section>
+        <h2>Test Preview</h2>
+        <textarea id="previewInput" rows="4" placeholder="Paste text to preview masking..."></textarea>
+        <button id="runPreview" type="button">Run Preview</button>
+        <pre id="previewOutput" role="status" aria-live="polite" aria-atomic="true"></pre>
+      </section>
+      <section>
+        <h2>Sites</h2>
+        <textarea id="sitesInput" rows="3" placeholder="chatgpt.com&#10;claude.ai"></textarea>
+        <button id="saveSites" type="button">Save Sites</button>
+      </section>
+      <section>
+        <h2>Stats</h2>
+        <p id="statsLine">0 blocked</p>
+        <p id="healthBanner" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button id="dismissHealthBanner" type="button" hidden>Dismiss warning (24h)</button>
+      </section>
+      <section>
+        <h2>Vault</h2>
+        <button id="refreshVault" type="button">Refresh</button>
+        <ul id="vaultList"></ul>
+      </section>
+      <section>
+        <h2>Config Backup</h2>
+        <button id="exportConfig" type="button">Export Config</button>
+        <button id="importConfig" type="button">Import Config</button>
+        <input id="importConfigFile" type="file" accept="application/json" hidden />
+      </section>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
