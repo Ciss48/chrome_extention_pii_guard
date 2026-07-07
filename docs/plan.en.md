@@ -3,14 +3,14 @@
 **Prepared:** 2026-05-28
 **Revised:** 2026-05-28 (architecture aligned with shipped Secret Sanitizer pattern)
 **Tech-Lead Review:** 2026-05-28 — added §1.5 Threat Model, §1.7 Open Questions, Engineering Notes 10–14 (CSP/Trusted Types, Shadow DOM, ReDoS, Observability, Send-UX A/B), expanded Risk Register, hardened Phase 1.9 / 2.7 / 2.10 / 2.11 and Phase 3.9–3.14, tightened Ship Blockers and Timeline Assumptions.
-**Author:** khanhph4
-**Audience:** Tech Lead review
+**Target users:** Vietnamese users masking PII before AI chat prompts (see [§1.4](#14-target-market--entity-scope))
 
 ---
 
 ## Table of Contents
 
 1. [Executive Summary](#1-executive-summary)
+   - [1.4 Target Market & Entity Scope](#14-target-market--entity-scope)
    - [1.5 Threat Model](#15-threat-model-read-before-quoting-encrypted-vault)
    - [1.6 Execution Locks](#16-execution-locks-must-stay-true)
    - [1.7 Open Questions / Decisions Required](#17-open-questions--decisions-required-before-phase-1-kickoff)
@@ -160,7 +160,7 @@ Operational gates:
 
 ## 1. Executive Summary
 
-**PII Guard** is a Chrome extension that strips personally identifiable information from text before it leaves the user's machine into an AI chat (ChatGPT, Claude, Gemini, Grok, custom sites). It is a **greenfield build** — no code is reused from `extension/`, `extension-lite/`, or any other source. The architecture is modelled on the patterns proven in the author's separately shipped **Secret Sanitizer** extension, but every file in `extension-v2/` is written fresh against the design in this plan.
+**PII Guard** is a Chrome extension that strips personally identifiable information from text before it leaves the user's machine into an AI chat (ChatGPT, Claude, Gemini, Grok, custom sites). It is a **greenfield build** — no code is reused from any prior prototype. The architecture is modelled on the patterns proven in the author's separately shipped **Secret Sanitizer** extension, but every file is written fresh against the design in this plan.
 
 **One-sentence summary:** Intercept text at paste/send, replace sensitive values with indexed placeholders, store originals briefly in an encrypted local vault, and restore them on copy when needed.
 
@@ -182,7 +182,7 @@ The local tier is the primary product. The backend tier is a swap-in detector fo
 1. **Privacy by architecture** — no user prompt text is sent to third-party scanning services in the default build. Verifiable by grep in extension code paths.
 2. **Indexed placeholders + Smart Restore** — `[PERSON_0]`, `[EMAIL_ADDRESS_1]` round-trip cleanly through multi-turn conversations.
 3. **At-rest-obfuscated local vault (AES-GCM with deterministic device key)** — originals stored locally with 15-minute default TTL. Treated as defense-in-depth cache, not a cryptographic secret store; see threat model in §1.5.
-4. **Indian PII first-class** — Aadhaar (Verhoeff), PAN, GSTIN, UPI, Voter ID, Passport, vehicle reg.
+4. **Vietnamese PII first-class (product target)** — CCCD/CMND, MST (tax ID), BHXH, Vietnamese license plates, VN passport formats, and VN phone conventions. **Phase 1 uses a generic `IN_*` scaffold** until `VN_*` patterns are specified — see §1.4.
 
 ### At a glance
 
@@ -218,6 +218,31 @@ flowchart LR
 - Send-time guard for typed PII (not only pasted content).
 - Smart Restore and local at-rest-obfuscated vault with TTL (see threat model in §1.5).
 - Popup controls for entity toggles, sites, and basic visibility/stats.
+
+### 1.4 Target Market & Entity Scope
+
+**Who this is for:** Vietnamese users who paste or type sensitive information into ChatGPT, Claude, Gemini, Grok, or other allowed sites and need it masked before it leaves the browser.
+
+**MVP Tier 1 scope (Phases 0–3):**
+
+| Category | Phase | Notes |
+| --- | --- | --- |
+| Email, credit card, IP | 1 | Tier 1 regex + validators |
+| Phone numbers | 1 | Generic/international regex (covers many `+84` / `0xxx` shapes; VN-specific validation deferred) |
+| US SSN | 1 | Generic US format |
+| `IN_*` entity labels | 1 (scaffold) | Placeholder taxonomy from the original plan draft: `IN_AADHAAR`, `IN_PAN`, `IN_GSTIN`, `IN_IFSC`, `IN_UPI_ID`, voter ID, passport, vehicle reg, driving license. **Not the long-term product scope** — kept so Phase 1 has concrete fixtures and validators before `VN_*` is designed. |
+| NER (PERSON, LOCATION, ORG) | 2 | English-centric `bert-base-NER`; Vietnamese names/places are best-effort |
+| Presidio backend | 4 (optional) | Localhost sidecar; not required for MVP |
+
+**Post-MVP (VN first-class):**
+
+- `VN_CCCD` / `VN_CMND` — national ID numbers
+- `VN_MST` — tax ID (mã số thuế)
+- `VN_BHXH` — social insurance number
+- `VN_VEHICLE_REG` — biển số xe
+- VN passport and bank-account conventions where regex + checksum are practical
+
+Until `VN_*` patterns are specified, treat **`IN_*` rows in Phase 1 tasks and §10** as scaffolding examples only. Happy-path diagrams and entity tables may still use Indian labels for concreteness.
 
 ### 1.5 Threat Model (read before quoting "encrypted vault")
 
@@ -270,7 +295,7 @@ These need an explicit tech-lead decision; the plan currently leaves them ambigu
 
 ## 2. Reference Architecture — Conceptual Blueprint Only
 
-The **Secret Sanitizer** Chrome extension (shipped separately by this author; **not** in this repo) inspires the architecture below. Every pattern in the table is referenced as a **design idea to re-implement from scratch** — no source code is copied. PII Guard v2 is a greenfield build.
+The **Secret Sanitizer** Chrome extension (shipped separately by this author; **not** in this repo) inspires the architecture below. Every pattern in the table is referenced as a **design idea to re-implement from scratch** — no source code is copied. PII Guard is a greenfield build.
 
 
 | Design idea                                                       | What we re-implement                                                                                                                                     | Why                                                                                                                                |
@@ -290,30 +315,28 @@ The **Secret Sanitizer** Chrome extension (shipped separately by this author; **
 | MV3 alarms for vault TTL cleanup                                  | `chrome.alarms.create('vault-gc', { periodInMinutes: 5 })`                                                                                               | Service worker can be killed; alarms survive.                                                                                      |
 
 
-**Beyond the blueprint, PII Guard v2 adds:**
+**Beyond the blueprint, PII Guard adds:**
 
 1. NER for unstructured PII (PERSON, LOCATION) — Transformers.js DistilBERT in offscreen document.
 2. Optional localhost Presidio backend for higher-accuracy NER.
-3. PII-specific pattern set (Aadhaar, PAN, GSTIN, etc.), not secrets.
+3. PII-specific pattern set — **target:** Vietnamese IDs (CCCD, MST, …); **Phase 1 scaffold:** `IN_*` labels (see §1.4).
 
-### 2.1 Relationship to Code Already in This Repo
+### 2.1 Relationship to Prior Prototypes (if any)
 
-The repo currently contains two extensions. **Neither is reused.** They serve only as cautionary context for the v2 build.
+If legacy trees exist in the repo, **do not reuse their code.** They are cautionary context only.
 
+| Path (example) | Typical problems | Status under this plan |
+| --- | --- | --- |
+| `extension/` | fetch/XHR/WS monkey-patching, required Go + Presidio sidecar | **Do not extend.** Reference only. |
+| `extension-lite/` | fetch interception in inject layer, unindexed `<TYPE>` tokens | **Do not extend.** Some ideas overlap but data model differs. |
 
-| Path              | What it is                                                                                                                 | Status under v2                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `extension/`      | Original PII Guard — fetch/XHR/WS monkey-patching, requires Go + Presidio sidecar                                          | **Frozen.** Left in tree for reference, not shipped after v2.   |
-| `extension-lite/` | Sidecar-free in-browser PII detection (offscreen worker + regex + `<TYPE>` anonymizer + fetch interception in `inject.js`) | **Frozen.** Some ideas overlap with v2 but no files are reused. |
+**Why greenfield (not an incremental rework):**
 
+- Fetch/XHR patching is the path this plan explicitly avoids.
+- Indexed `[LABEL_N]` placeholders require a different vault + restore model than `<TYPE>` tokens.
+- A clean tree enforces the headline privacy claim — `grep -r "fetch\|XMLHttpRequest" content_script.js` returns zero — from the first commit.
 
-**Why a greenfield rewrite (and not an incremental rework of `extension-lite/`):**
-
-- `extension-lite/inject.js` (391 LOC) is built around fetch/XHR/WS patching — the exact path v2 is pivoting *away* from. Reworking it would carry interception assumptions we explicitly want to drop.
-- `extension-lite/pii/anonymizer.js` emits `<PERSON>` tokens; v2's de-anonymization round-trip requires indexed `[PERSON_N]` placeholders. The data model is different.
-- A clean tree lets us enforce the headline privacy claim — `grep -r "fetch\|XMLHttpRequest" <new-tree>/content_script.js` returns zero — from commit #1 of v2.
-
-**v2 lives in a new directory `extension-v2/` (final name TBD). The Appendix shows its target layout.**
+**Layout:** the extension lives in its own directory (name TBD). See Appendix B.
 
 **What we are explicitly NOT doing (despite the previous version of this plan proposing it):**
 
@@ -328,6 +351,8 @@ The repo currently contains two extensions. **Neither is reused.** They serve on
 ## 3. What the Project Does
 
 ### Happy Path
+
+> Example below uses **Phase 1 `IN_*` scaffold labels** (Aadhaar, etc.). Product examples for Vietnamese users should use CCCD/MST once `VN_*` patterns ship (§1.4).
 
 ```mermaid
 sequenceDiagram
@@ -406,7 +431,7 @@ graph TD
 
     subgraph Opt["Optional Localhost Backend - opt-in"]
         GO["Go Proxy 9400<br/>stdlib only<br/>- POST /detect<br/>- GET /health<br/>- GET/PUT /config<br/>- SidecarManager<br/>- CORS = ext ID only"]
-        PR["Presidio 9401<br/>FastAPI + spaCy lg<br/>+ Indian recognizers<br/>IN_AADHAAR Verhoeff,<br/>IN_PAN, IN_UPI_ID,<br/>IN_GSTIN, IN_VOTER_ID"]
+        PR["Presidio 9401<br/>FastAPI + spaCy lg<br/>+ custom recognizers<br/>(Phase 1 IN_* scaffold;<br/>VN_* post-MVP §1.4)"]
     end
 
     CS <--> BG
@@ -474,7 +499,7 @@ Aadhaar regex matches one in every ~10⁸ 12-digit strings; the Verhoeff check d
 Users who care about PERSON/LOCATION precision can run `brew install pii-guard-backend` (or equivalent) and toggle the popup. Everyone else gets a zero-install product.
 
 **7. Existing project's reusable design is significant.**
-Pattern taxonomy, vault shape, Smart Restore handshake, and alarms/lifecycle strategy are reusable as **design references**. Implementation remains greenfield in `extension-v2/`.
+Pattern taxonomy, vault shape, Smart Restore handshake, and alarms/lifecycle strategy are reusable as **design references**. Implementation remains greenfield per this plan.
 
 ---
 
@@ -515,7 +540,7 @@ PERSON-by-NER on a paste full of code/JSON could flag random capitalized identif
 | User prompt text leaves machine for scanning | Never (default mode) | Never (localhost only)   | Never                      | Always          | Always            |
 | Install friction                             | Zero (CWS)           | Medium (CLI install)     | Zero (CWS)                 | Medium (MDM)    | High (enterprise) |
 | PII coverage                                 | High (regex + NER)   | Highest (Presidio)       | Medium (secrets-focused)   | Unknown         | High              |
-| Indian PII                                   | Yes                  | Yes (custom recognizers) | Yes                        | Unknown         | Partial           |
+| Country-specific IDs (`IN_*` scaffold; **VN target** §1.4) | Yes (`IN_*`)           | Yes (custom recognizers) | Yes                        | Unknown         | Partial           |
 | Indexed placeholders / de-anonymization      | Yes                  | Yes                      | Yes                        | No (manual)     | No                |
 | Encrypted local vault                        | Yes                  | Yes                      | Yes                        | N/A             | N/A               |
 | Open source                                  | Yes                  | Yes                      | Yes                        | No              | No                |
@@ -532,12 +557,12 @@ PERSON-by-NER on a paste full of code/JSON could flag random capitalized identif
 
 ### Phase 0 — Scaffolding (Days 1–2)
 
-**Goal:** Create a brand-new `extension-v2/` tree from empty. Nothing is copied from `extension/`, `extension-lite/`, or Secret Sanitizer — every file is written fresh against the design in this plan.
+**Goal:** Scaffold a brand-new extension tree from empty. Nothing is copied from prior prototypes or Secret Sanitizer — every file is written fresh against the design in this plan.
 
 
 | #   | Task                                                                                                                                                                                              | Done when                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 0.1 | `mkdir extension-v2/`. Author a new `manifest.json` (MV3): `content_scripts`, `background.service_worker`, `offscreen` permission, `host_permissions` for the four default sites, `action` popup. | Extension loads in `chrome://extensions`, no console errors.                       |
+| 0.1 | Author `manifest.json` (MV3): `content_scripts`, `background.service_worker`, `offscreen` permission, `host_permissions` for the four default sites, `action` popup. | Extension loads in `chrome://extensions`, no console errors.                       |
 | 0.2 | Author empty `background.js`, `content_script.js`, `popup/popup.html`, `offscreen.html` shells. No logic yet — just wiring.                                                                       | Loading the extension opens a working popup; background script logs on install.    |
 | 0.3 | Author a one-pattern `patterns.js` (EMAIL_ADDRESS only) + `PATTERN_GUARDS` skeleton + `compilePatterns()` helper.                                                                                 | Unit test: `compilePatterns()` returns the EMAIL_ADDRESS regex with its guard.     |
 | 0.4 | Author a minimal `sanitizeText()` that runs the single pattern and emits `[EMAIL_ADDRESS_0]`. Wire to `paste` event with `capture=true`.                                                          | Paste `foo@bar.com` into a test page in ChatGPT → `[EMAIL_ADDRESS_0]` is inserted. |
@@ -613,7 +638,7 @@ PERSON-by-NER on a paste full of code/JSON could flag random capitalized identif
 | 3.7 | FP tuning: run pattern set against 1000-line sample of real chat text, measure precision/recall, adjust thresholds.                                                                                                                      | High                                                     |
 | 3.8 | Chrome Web Store privacy policy and listing copy. **Wording aligned with §1.5 threat model** (no "encrypted vault protects your data"; instead "deterministic device-key obfuscation at rest").                                          | Required for release.                                    |
 | 3.9 | **Accessibility.** Popup, toasts, undo button: full keyboard navigation, ARIA labels, screen-reader announcements ("3 items redacted, press Z to undo"). High-contrast mode honored. | Manual: navigate entire popup with keyboard only; VoiceOver/NVDA reads every state change. |
-| 3.10 | **Pre-CWS audit.** Self-audit checklist: permissions justification doc, model-download disclosure, host_permissions narrowed, no remote code execution, no `eval`, Trusted-Types compliance (Note 10). Dry-run with an external reviewer. | Audit doc in `extension-v2/docs/cws-audit.md`; reviewer sign-off. |
+| 3.10 | **Pre-CWS audit.** Self-audit checklist: permissions justification doc, model-download disclosure, host_permissions narrowed, no remote code execution, no `eval`, Trusted-Types compliance (Note 10). Dry-run with an external reviewer. | Audit doc in `docs/cws-audit.md`; reviewer sign-off. |
 | 3.11 | **Observability rollout (Note 13).** Local-only health signals; opt-in error reporting toggle (default OFF). Selector-rot banner. | Manual: simulate selector miss → banner appears within 50 send-attempts. |
 | 3.12 | **ReDoS CI gate (Note 12)** integrated into the build. | CI fails on a deliberately-bad regex PR. |
 | 3.13 | **Fail-closed toggle (Q1).** Popup option "Block send if uncertain (paranoid mode)". Default OFF. | Manual: turn ON, type PII, force NER timeout → send is blocked with explanation. |
@@ -630,7 +655,7 @@ PERSON-by-NER on a paste full of code/JSON could flag random capitalized identif
 | #    | Task                                                                                                                                              | Notes                                                                                                           |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | 4.1  | Go proxy: `main.go`, `handlers.go`, `presidio.go`, `sidecar.go`, `config.go`. Stdlib only.                                                        | Modeled on the previous version of this plan.                                                                   |
-| 4.2  | Presidio FastAPI app: `presidio/app.py`. spaCy `en_core_web_lg`. Custom recognizers for Indian PII.                                               | Return detection spans only; placeholder assignment stays in extension `sanitizeText()`.                       |
+| 4.2  | Presidio FastAPI app: `presidio/app.py`. spaCy `en_core_web_lg`. Custom recognizers (extend beyond `IN_*` scaffold toward VN types in §1.4).                                               | Return detection spans only; placeholder assignment stays in extension `sanitizeText()`.                       |
 | 4.3  | `presidio-detector.js` in extension: HTTP POST to `127.0.0.1:9400/detect`, consume `{ start, end, label, score }[]` spans.                      | Falls back to local detector on timeout or non-200.                                                             |
 | 4.4  | Popup detector selector: radio button "Local (default)" / "Presidio (advanced)". Default: Local.                                                  | Stored in `chrome.storage.local.detector`.                                                                      |
 | 4.5  | Health check: extension polls `127.0.0.1:9400/health` every 60s when Presidio mode is selected. Popup shows status.                               | Don't break the user if backend is down.                                                                        |
@@ -941,6 +966,8 @@ chrome.runtime.sendMessage({ action: "ner", text: "..." })
 ---
 
 ## 10. Entity Type Reference
+
+> **Scope note:** Product target is **Vietnamese PII** (§1.4). The table below lists **`IN_*` entities** as the Phase 1 scaffold. Replace or supplement these rows when `VN_*` patterns are specified.
 
 
 | Entity               | Placeholder              | Detection                      | Validator        | Confidence         | Tier |
@@ -1366,7 +1393,7 @@ Operations:
 ## Appendix B — Directory Layout (Target State)
 
 ```
-extension-v2/                      # everything below is authored fresh in Phase 0–3
+pii-guard/                         # extension root (name TBD); authored fresh in Phase 0–3
 ├── manifest.json
 ├── background.js                  # Service Worker — fresh
 ├── content_script.js              # ISOLATED — paste/copy handlers, vault, suppress flag
