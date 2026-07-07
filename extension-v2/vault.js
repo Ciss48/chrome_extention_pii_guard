@@ -94,7 +94,7 @@ async function setStore(entries) {
 
 function withStorageQueue(task) {
   const next = storageQueue.then(task, task);
-  storageQueue = next.catch(() => {});
+  storageQueue = next.catch(() => { });
   return next;
 }
 
@@ -168,7 +168,7 @@ export async function listVaultEntries() {
     try {
       const decrypted = await decryptJson(entry.payload);
       replacementCount = decrypted?.replacements?.length || 0;
-    } catch (_error) {}
+    } catch (_error) { }
     rows.push({
       traceId,
       createdAt: entry.createdAt,
@@ -187,6 +187,13 @@ export async function revealVaultTrace(traceId) {
   if (!entry || entry.expiresAt < Date.now()) return null;
   const decrypted = await decryptJson(entry.payload);
   return decrypted?.replacements || [];
+}
+
+export async function clearVault() {
+  if (!isExtensionContextValid()) return;
+  return withStorageQueue(async () => {
+    await setStore({});
+  });
 }
 
 export async function getVaultUsage() {

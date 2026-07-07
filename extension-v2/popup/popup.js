@@ -1,7 +1,8 @@
 import { ENTITY_LABELS } from "../patterns.js";
 import { DEFAULT_CONFIG, overlapResolver, buildMaskedText } from "../common.js";
-import { getVaultUsage, listVaultEntries, revealVaultTrace } from "../vault.js";
+import { clearVault, getVaultUsage, listVaultEntries, revealVaultTrace } from "../vault.js";
 import { detectLocal } from "../detector/local-detector.js";
+import { getCustomRules, saveCustomRule, deleteCustomRule } from "../custom_rules.js";
 
 async function getConfig() {
   const data = await chrome.storage.local.get(["config", "stats", "healthSignals"]);
@@ -156,6 +157,44 @@ async function renderVault() {
   }
 }
 
+async function renderCustomRules() {
+  const listEl = document.getElementById("rulesList");
+  listEl.textContent = "";
+  const rules = await getCustomRules();
+  if (!rules || rules.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No custom rules";
+    listEl.appendChild(li);
+    return;
+  }
+  for (const r of rules) {
+    const li = document.createElement("li");
+    const title = document.createElement("span");
+    title.textContent = `${r.label} / ${r.mode} ${r.enabled ? "(enabled)" : "(disabled)"}`;
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => {
+      document.getElementById("ruleId").value = r.id || "";
+      document.getElementById("ruleLabel").value = r.label || "";
+      document.getElementById("rulePattern").value = r.pattern || "";
+      document.getElementById("ruleFlags").value = r.flags || "g";
+      document.getElementById("ruleMode").value = r.mode || "redact";
+      document.getElementById("ruleSites").value = (r.sites || []).join("\n");
+      document.getElementById("ruleEnabled").checked = Boolean(r.enabled);
+    });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Delete";
+    del.addEventListener("click", async () => {
+      await deleteCustomRule(r.id);
+      await renderCustomRules();
+    });
+    li.append(title, edit, del);
+    listEl.appendChild(li);
+  }
+}
+
 async function init() {
   const { config, stats, healthSignals } = await getConfig();
   createEntityRows(config);
@@ -224,6 +263,59 @@ async function init() {
     }
   }
   document.getElementById("refreshVault").addEventListener("click", renderVault);
+  // Inline confirmation bar for clear action (safer inside popup)
+  const clearConfirm = document.getElementById("clearConfirm");
+  const clearConfirmOk = document.getElementById("clearConfirmOk");
+  const clearConfirmCancel = document.getElementById("clearConfirmCancel");
+  document.getElementById("clearVault").addEventListener("click", () => {
+    clearConfirm.hidden = false;
+  });
+  clearConfirmCancel.addEventListener("click", () => {
+    clearConfirm.hidden = true;
+  });
+  clearConfirmOk.addEventListener("click", async () => {
+    clearConfirm.hidden = true;
+    await clearVault();
+    document.getElementById("healthBanner").textContent = "Vault cleared.";
+    await renderVault();
+  });
+  document.getElementById("saveRule").addEventListener("click", async () => {
+    const id = document.getElementById("ruleId").value || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const label = document.getElementById("ruleLabel").value.trim() || "CUSTOM";
+    const pattern = document.getElementById("rulePattern").value;
+    const flags = document.getElementById("ruleFlags").value || "g";
+    const mode = document.getElementById("ruleMode").value || "redact";
+    const sites = (document.getElementById("ruleSites").value || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const enabled = Boolean(document.getElementById("ruleEnabled").checked);
+    if (!pattern) {
+      document.getElementById("healthBanner").textContent = "Pattern required.";
+      return;
+    }
+    try {
+      await saveCustomRule({ id, label, pattern, flags, mode, sites, enabled });
+      document.getElementById("healthBanner").textContent = "Rule saved.";
+      // clear form
+      document.getElementById("ruleId").value = "";
+      document.getElementById("ruleLabel").value = "";
+      document.getElementById("rulePattern").value = "";
+      document.getElementById("ruleFlags").value = "g";
+      document.getElementById("ruleMode").value = "redact";
+      document.getElementById("ruleSites").value = "";
+      document.getElementById("ruleEnabled").checked = true;
+      await renderCustomRules();
+    } catch (err) {
+      document.getElementById("healthBanner").textContent = `Save failed: ${err && err.message ? err.message : String(err)}`;
+    }
+  });
+  document.getElementById("clearRule").addEventListener("click", () => {
+    document.getElementById("ruleId").value = "";
+    document.getElementById("ruleLabel").value = "";
+    document.getElementById("rulePattern").value = "";
+    document.getElementById("ruleFlags").value = "g";
+    document.getElementById("ruleMode").value = "redact";
+    document.getElementById("ruleSites").value = "";
+    document.getElementById("ruleEnabled").checked = true;
+  });
   document.getElementById("runPreview").addEventListener("click", async () => {
     const input = document.getElementById("previewInput").value || "";
     const output = document.getElementById("previewOutput");
@@ -282,6 +374,7 @@ async function init() {
     renderVault();
   });
   await renderVault();
+  await renderCustomRules();
 }
 
 init();

@@ -166,7 +166,7 @@ async function detect(text, enabledEntities, detectorMode, mode, config) {
       uncertain: false
     };
   }
-  const localSpans = await detectLocal(text, enabledEntities, { enableEntropy: true });
+  const localSpans = await detectLocal(text, enabledEntities, { enableEntropy: true, host: HOST });
   const shouldTryNer = config.nerEnabled !== false && text.length <= 5000;
   if (!shouldTryNer) return { spans: localSpans, uncertain: false };
 
@@ -184,7 +184,7 @@ async function detect(text, enabledEntities, detectorMode, mode, config) {
   };
 }
 
-async function sanitizeText(text, mode) {
+async function sanitizeText(text, mode, startPlaceholderIndex = 0) {
   const config = await getConfig();
   if (!isSiteAllowed(config)) return { changed: false, maskedText: text, replacements: [], uncertain: false };
   const enabledEntities = getEnabledEntities(config);
@@ -195,15 +195,17 @@ async function sanitizeText(text, mode) {
     return { changed: false, maskedText: text, replacements: [], uncertain: detection.uncertain };
   }
 
-  const masked = buildMaskedText(text, resolvedSpans);
+  const masked = buildMaskedText(text, resolvedSpans, startPlaceholderIndex);
   const traceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const usage = await saveToVault(traceId, masked.replacements, Math.max(1, Number(config.vaultTtlMinutes || 15)) * 60 * 1000);
-  if (usage.nearLimit && !vaultNearLimitToastShown) {
+  if (mode !== "response" && usage.nearLimit && !vaultNearLimitToastShown) {
     vaultNearLimitToastShown = true;
     showToast("Vault is near capacity (80%). Old entries will be evicted.");
   }
-  await bumpStats(masked.replacements);
-  await updateHealthSignals({ redactionCount: masked.replacements.length });
+  if (mode !== "response") {
+    await bumpStats(masked.replacements);
+    await updateHealthSignals({ redactionCount: masked.replacements.length });
+  }
   return { changed: true, ...masked, traceId, mode, uncertain: detection.uncertain };
 }
 
@@ -619,6 +621,8 @@ window.addEventListener("__ss_write_request", async (event) => {
     new CustomEvent("__ss_write_resolved", { detail: { id: detail.id, text: restored } })
   );
 });
+
+
 
 window.addEventListener(
   "drop",

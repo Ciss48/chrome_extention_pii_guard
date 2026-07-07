@@ -32,20 +32,19 @@ export function overlapResolver(spans) {
   return picked.sort((a, b) => a.start - b.start);
 }
 
-export function buildMaskedText(text, spans) {
+export function buildMaskedText(text, spans, startIndex = 0) {
   let output = "";
   let cursor = 0;
   const replacements = [];
-  const counters = new Map();
+  let placeholderIndex = startIndex;
   for (const span of spans) {
     output += text.slice(cursor, span.start);
-    const count = counters.get(span.label) || 0;
-    const placeholder = `[${span.label}_${count}]`;
-    counters.set(span.label, count + 1);
+    const placeholder = `[${span.label}_${placeholderIndex}]`;
+    placeholderIndex += 1;
     replacements.push({ placeholder, original: text.slice(span.start, span.end), label: span.label });
     output += placeholder;
     cursor = span.end;
   }
   output += text.slice(cursor);
-  return { maskedText: output, replacements };
+  return { maskedText: output, replacements, nextPlaceholderIndex: placeholderIndex };
 }
