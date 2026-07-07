@@ -1,9 +1,23 @@
 import { compilePatterns, LARGE_TEXT_SKIP_LABELS } from "../patterns.js";
-import { isValidAadhaar, isValidLuhn, isValidPan, isValidPhone, isValidUpi, isValidUsSsn } from "../validators.js";
+import { isValidLuhn, isValidPhone, isValidUsSsn, isValidVnCccd, isValidVnMst, isValidVnPlateProvince } from "../validators.js";
 import { getCustomRules } from "../custom_rules.js";
 
 const COMPILED = compilePatterns();
 const REGEX_BUDGET_MS = 100;
+const CONTEXT_WINDOW = 40;
+
+// Scan a ±CONTEXT_WINDOW-char window (in the already-lowercased text) around a match
+// for any of the (lowercase, accented + unaccented) context keywords.
+function hasContextKeyword(textLower, start, end, keywords) {
+  const from = Math.max(0, start - CONTEXT_WINDOW);
+  const to = Math.min(textLower.length, end + CONTEXT_WINDOW);
+  const windowText = textLower.slice(from, to);
+  return keywords.some((keyword) => windowText.includes(keyword));
+}
+
+function startsWithVnMobilePrefix(value) {
+  return /^0[35789]/.test(value.replace(/[^\d]/g, ""));
+}
 
 function computeEntropy(str) {
   const freq = new Map();
@@ -18,11 +32,11 @@ function computeEntropy(str) {
 
 function isValidByLabel(label, value) {
   if (label === "CREDIT_CARD") return isValidLuhn(value);
-  if (label === "IN_AADHAAR") return isValidAadhaar(value);
-  if (label === "IN_PAN") return isValidPan(value);
   if (label === "US_SSN") return isValidUsSsn(value);
   if (label === "PHONE_NUMBER") return isValidPhone(value);
-  if (label === "IN_UPI_ID") return isValidUpi(value);
+  if (label === "VN_CCCD") return isValidVnCccd(value);
+  if (label === "VN_MST") return isValidVnMst(value);
+  if (label === "VN_VEHICLE_REG") return isValidVnPlateProvince(value);
   return true;
 }
 
@@ -102,6 +116,14 @@ export async function detectLocal(text, enabledEntities, options = {}) {
         }
       }
       if (overlapped) continue;
+      // Optional context-keyword gating (±40-char window). Patterns flagged
+      // contextMobileOnly only require the keyword when the value looks like a VN
+      // mobile number (VN_MST: a mobile-prefix 10-digit passes the checksum ~9% of
+      // the time, so it needs an "MST" keyword to win over PHONE_NUMBER).
+      if (Array.isArray(pattern.context) && pattern.context.length > 0) {
+        const contextRequired = !pattern.contextMobileOnly || startsWithVnMobilePrefix(value);
+        if (contextRequired && !hasContextKeyword(textLower, start, end, pattern.context)) continue;
+      }
       if (!isValidByLabel(pattern.label, value)) continue;
       spans.push({
         start: match.index,

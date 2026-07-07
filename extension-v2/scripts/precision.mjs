@@ -11,11 +11,12 @@ const STRUCTURED_LABELS = [
   "EMAIL_ADDRESS",
   "PHONE_NUMBER",
   "CREDIT_CARD",
-  "IN_AADHAAR",
-  "IN_PAN",
-  "IN_GSTIN",
-  "IN_IFSC",
-  "IN_UPI_ID",
+  "VN_CCCD",
+  "VN_CMND",
+  "VN_MST",
+  "VN_BHXH",
+  "VN_VEHICLE_REG",
+  "VN_PASSPORT",
   "US_SSN",
   "IP_ADDRESS"
 ];

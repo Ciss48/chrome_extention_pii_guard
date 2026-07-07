@@ -230,19 +230,19 @@ flowchart LR
 | Email, credit card, IP | 1 | Tier 1 regex + validators |
 | Phone numbers | 1 | Generic/international regex (covers many `+84` / `0xxx` shapes; VN-specific validation deferred) |
 | US SSN | 1 | Generic US format |
-| `IN_*` entity labels | 1 (scaffold) | Placeholder taxonomy from the original plan draft: `IN_AADHAAR`, `IN_PAN`, `IN_GSTIN`, `IN_IFSC`, `IN_UPI_ID`, voter ID, passport, vehicle reg, driving license. **Not the long-term product scope** — kept so Phase 1 has concrete fixtures and validators before `VN_*` is designed. |
+| `VN_*` entity labels | 1 (**shipped**) | First-class VN set: `VN_CCCD`, `VN_CMND`, `VN_MST`, `VN_BHXH`, `VN_VEHICLE_REG`, `VN_PASSPORT`. The earlier `IN_*` (India) scaffold has been **removed entirely** (patterns, validators, fixtures, selfcheck asserts). See "VN first-class" below. |
 | NER (PERSON, LOCATION, ORG) | 2 | English-centric `bert-base-NER`; Vietnamese names/places are best-effort |
 | Presidio backend | 4 (optional) | Localhost sidecar; not required for MVP |
 
-**Post-MVP (VN first-class):**
+**VN first-class (shipped — see `plan_vn-pii-detectors.md`):**
 
-- `VN_CCCD` / `VN_CMND` — national ID numbers
-- `VN_MST` — tax ID (mã số thuế)
-- `VN_BHXH` — social insurance number
-- `VN_VEHICLE_REG` — biển số xe
-- VN passport and bank-account conventions where regex + checksum are practical
-
-Until `VN_*` patterns are specified, treat **`IN_*` rows in Phase 1 tasks and §10** as scaffolding examples only. Happy-path diagrams and entity tables may still use Indian labels for concreteness.
+- `VN_CCCD` — 12-digit ID, structure-validated (province + century/gender + birth year, Thông tư 07/2016/TT-BCA). Fixes the real-world miss `031203567897`.
+- `VN_CMND` — old 9-digit ID, context-gated (no checksum exists).
+- `VN_MST` — tax ID (mã số thuế), mod-11 check digit verified against real public MSTs; context-gated only when the digits look like a VN mobile.
+- `VN_BHXH` — social insurance number, context-gated (no public checksum).
+- `VN_VEHICLE_REG` — biển số xe, province-code validated.
+- `VN_PASSPORT` — `[A-Z]\d{7}` shape.
+- Out of scope: VN bank accounts (no national checksum). VN-specific phone *formatting* (e.g. the 4-3-3 `0912 345 678` grouping) is still deferred — the generic `PHONE_NUMBER` regex is untouched.
 
 ### 1.5 Threat Model (read before quoting "encrypted vault")
 
@@ -967,7 +967,7 @@ chrome.runtime.sendMessage({ action: "ner", text: "..." })
 
 ## 10. Entity Type Reference
 
-> **Scope note:** Product target is **Vietnamese PII** (§1.4). The table below lists **`IN_*` entities** as the Phase 1 scaffold. Replace or supplement these rows when `VN_*` patterns are specified.
+> **Scope note:** Product target is **Vietnamese PII** (§1.4). The `VN_*` rows below are **shipped** (see `plan_vn-pii-detectors.md`); the earlier `IN_*` scaffold has been removed from the code.
 
 
 | Entity               | Placeholder              | Detection                      | Validator        | Confidence         | Tier |
@@ -976,17 +976,14 @@ chrome.runtime.sendMessage({ action: "ner", text: "..." })
 | `LOCATION`           | `[LOCATION_N]`           | NER                            | —                | 0.5–0.9            | 2    |
 | `ORGANIZATION`       | `[ORGANIZATION_N]`       | NER (optional, off by default) | —                | 0.5–0.9            | 2    |
 | `EMAIL_ADDRESS`      | `[EMAIL_ADDRESS_N]`      | Regex                          | —                | 1.0                | 1    |
-| `PHONE_NUMBER`       | `[PHONE_NUMBER_N]`       | Regex (IN+intl)                | Digit count ≥10  | 0.85–0.90          | 1    |
+| `PHONE_NUMBER`       | `[PHONE_NUMBER_N]`       | Regex (intl)                   | Digit count ≥10  | 0.85–0.90          | 1    |
 | `CREDIT_CARD`        | `[CREDIT_CARD_N]`        | Regex                          | Luhn             | 0.95               | 1    |
-| `IN_AADHAAR`         | `[IN_AADHAAR_N]`         | Regex `[2-9]\d{11}`            | Verhoeff         | 0.95               | 1    |
-| `IN_PAN`             | `[IN_PAN_N]`             | Regex AAAAA0000A               | Format           | 0.90               | 1    |
-| `IN_GSTIN`           | `[IN_GSTIN_N]`           | Regex                          | Checksum         | 0.90               | 1    |
-| `IN_IFSC`            | `[IN_IFSC_N]`            | Regex                          | —                | 0.85               | 1    |
-| `IN_UPI_ID`          | `[IN_UPI_ID_N]`          | Regex `xxx@bank`               | Bank suffix list | 0.85               | 1    |
-| `IN_VOTER_ID`        | `[IN_VOTER_ID_N]`        | Regex with context             | Context          | 0.80               | 1    |
-| `IN_PASSPORT`        | `[IN_PASSPORT_N]`        | Regex with context             | Context          | 0.80               | 1    |
-| `IN_VEHICLE_REG`     | `[IN_VEHICLE_REG_N]`     | Regex with context             | Context          | 0.75               | 1    |
-| `IN_DRIVING_LICENSE` | `[IN_DRIVING_LICENSE_N]` | Regex                          | —                | 0.75               | 1    |
+| `VN_CCCD`            | `[VN_CCCD_N]`            | Regex `0\d{11}` (grouped)     | Structure        | 0.95               | 1    |
+| `VN_CMND`            | `[VN_CMND_N]`            | Regex `\d{9}` + context       | Context          | 0.80               | 1    |
+| `VN_MST`             | `[VN_MST_N]`             | Regex `\d{10}(-\d{3})?`       | Mod-11 checksum  | 0.90               | 1    |
+| `VN_BHXH`            | `[VN_BHXH_N]`            | Regex `\d{10}` + context      | Context          | 0.80               | 1    |
+| `VN_VEHICLE_REG`     | `[VN_VEHICLE_REG_N]`     | Regex (biển số xe)             | Province code    | 0.80               | 1    |
+| `VN_PASSPORT`        | `[VN_PASSPORT_N]`        | Regex `[A-Z]\d{7}`            | —                | 0.80               | 1    |
 | `US_SSN`             | `[US_SSN_N]`             | Regex NNN-NN-NNNN              | Area/group rules | 0.90               | 1    |
 | `IP_ADDRESS`         | `[IP_ADDRESS_N]`         | Regex IPv4                     | Octet 0–255      | 0.90               | 1    |
 | `ENTROPY`            | `[ENTROPY_N]`            | Shannon entropy ≥ 4.2          | —                | 0.50               | 3    |

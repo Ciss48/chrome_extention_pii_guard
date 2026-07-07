@@ -20,31 +20,43 @@ export function isValidLuhn(value) {
   return sum % 10 === 0;
 }
 
-const VERHOEFF_D = [
-  [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],
-  [3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],
-  [6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],
-  [9,8,7,6,5,4,3,2,1,0]
-];
-const VERHOEFF_P = [
-  [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],
-  [8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],
-  [2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
-];
-
-export function isValidAadhaar(value) {
+// VN Căn cước công dân — 12 digits. Structure per Thông tư 07/2016/TT-BCA:
+// [3 province][1 century/gender][2 birth-year yy][6 serial].
+export function isValidVnCccd(value) {
   const digits = normalizeDigits(value);
-  if (!/^[2-9]\d{11}$/.test(digits)) return false;
-  let c = 0;
-  const reversed = digits.split("").reverse().map((d) => Number(d));
-  for (let i = 0; i < reversed.length; i += 1) {
-    c = VERHOEFF_D[c][VERHOEFF_P[i % 8][reversed[i]]];
-  }
-  return c === 0;
+  if (digits.length !== 12) return false;
+  if (digits[0] !== "0") return false; // province codes 001-096 always start with 0
+  const province = Number(digits.slice(0, 3));
+  if (province < 1 || province > 96) return false;
+  const centuryGender = Number(digits[3]);
+  const yy = Number(digits.slice(4, 6));
+  const birthYear = 1900 + 100 * Math.floor(centuryGender / 2) + yy;
+  // Reject future birth years — also rejects century/gender codes >= 4 until year 2100.
+  if (birthYear > new Date().getFullYear()) return false;
+  return true;
 }
 
-export function isValidPan(value) {
-  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(value.toUpperCase());
+// VN mã số thuế — 10 digits (optionally with a "-NNN" dependent-unit suffix).
+// Check digit on the first 10: N10 = 10 - ((Σ weight[i]·N[i]) mod 11).
+// Verified against real public MSTs: FPT 0101248141, Viettel 0100109106,
+// Vingroup 0101245486, Vinamilk 0300588569, Techcombank 0100230800.
+const MST_WEIGHTS = [31, 29, 23, 19, 17, 13, 7, 5, 3];
+export function isValidVnMst(value) {
+  const digits = normalizeDigits(value);
+  if (digits.length !== 10 && digits.length !== 13) return false;
+  const core = digits.slice(0, 10);
+  let sum = 0;
+  for (let i = 0; i < 9; i += 1) sum += MST_WEIGHTS[i] * Number(core[i]);
+  const check = 10 - (sum % 11); // 10 when sum % 11 === 0 -> never a valid single digit
+  return check === Number(core[9]);
+}
+
+// VN biển số xe — province code is the leading two digits (11-99).
+export function isValidVnPlateProvince(value) {
+  const match = /^\s*([1-9]\d)/.exec(value);
+  if (!match) return false;
+  const code = Number(match[1]);
+  return code >= 11 && code <= 99;
 }
 
 export function isValidUsSsn(value) {
@@ -60,16 +72,10 @@ export function isValidPhone(value) {
   const digits = normalizeDigits(value);
   if (digits.length < 10 || digits.length > 15) return false;
   if (digits.length >= 13 && digits.length <= 19 && isValidLuhn(value)) return false;
-  if (digits.length === 12 && isValidAadhaar(value)) return false;
+  // A formatted 12-digit CCCD (e.g. 031-203-567-897) belongs to VN_CCCD, not PHONE.
+  if (digits.length === 12 && isValidVnCccd(value)) return false;
   if (/\d{4}[-\s]\d{4}[-\s]\d{4}/.test(value)) return false;
   const hasPhoneFormatting = /[+()\s-]/.test(value);
   if (digits.length >= 12 && !hasPhoneFormatting) return false;
   return true;
-}
-
-export function isValidUpi(value) {
-  const at = value.lastIndexOf("@");
-  if (at <= 0) return false;
-  const domain = value.slice(at + 1);
-  return domain.length > 0 && !domain.includes(".");
 }

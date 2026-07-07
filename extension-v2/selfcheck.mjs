@@ -89,14 +89,15 @@ async function run() {
   assert(/aria-live="polite"/.test(popupHtml), "popup status areas should be aria-live polite");
   assert(fs.existsSync(path.join(extDir, "docs", "cws-audit.md")), "docs/cws-audit.md must exist");
 
-  const { isValidLuhn, isValidAadhaar, isValidPan, isValidUsSsn } = await import(path.join(extDir, "validators.js"));
+  const { isValidLuhn, isValidUsSsn, isValidVnCccd, isValidVnMst } = await import(path.join(extDir, "validators.js"));
   const { detectLocal } = await import(path.join(extDir, "detector", "local-detector.js"));
 
   assert(isValidLuhn("4111 1111 1111 1111"), "Luhn valid fixture failed");
   assert(!isValidLuhn("4111 1111 1111 1112"), "Luhn invalid fixture failed");
-  assert(isValidPan("ABCDE1234F"), "PAN valid fixture failed");
   assert(!isValidUsSsn("000-12-3456"), "SSN invalid fixture failed");
-  assert(!isValidAadhaar("4321 5678 9012"), "Aadhaar invalid fixture failed");
+  assert(isValidVnCccd("031203567897"), "VN CCCD valid fixture failed (real-world miss)");
+  assert(!isValidVnCccd("991203567897"), "VN CCCD bad-province fixture failed");
+  assert(isValidVnMst("0101248141"), "VN MST checksum valid fixture failed (FPT)");
 
   const spans = await detectLocal(
     "Contact me at foo@bar.com and card 4111-1111-1111-1111",
@@ -105,6 +106,14 @@ async function run() {
   );
   assert(spans.some((s) => s.label === "EMAIL_ADDRESS"), "Local detector should detect email");
   assert(spans.some((s) => s.label === "CREDIT_CARD"), "Local detector should detect credit card");
+
+  const cccdSpans = await detectLocal("CCCD của tôi là 031203567897 nhé", ["VN_CCCD"], { enableEntropy: false });
+  assert(cccdSpans.some((s) => s.label === "VN_CCCD"), "Local detector should detect VN_CCCD");
+
+  const gatedSpans = await detectLocal("Dãy số 0123456789 ngẫu nhiên", ["VN_BHXH"], { enableEntropy: false });
+  assert(!gatedSpans.some((s) => s.label === "VN_BHXH"), "VN_BHXH must stay context-gated without a keyword");
+  const bhxhSpans = await detectLocal("Sổ BHXH 0123456789 đã cấp", ["VN_BHXH"], { enableEntropy: false });
+  assert(bhxhSpans.some((s) => s.label === "VN_BHXH"), "VN_BHXH should fire with a context keyword");
 
   console.log("Self-check passed.");
 }
