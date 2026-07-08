@@ -19,6 +19,8 @@
   { "text": "Sổ BHXH của tôi 0123456789 đã được cấp.", "expected": ["VN_BHXH", "PHONE_NUMBER"] },
   { "text": "Biển số xe của tôi là 30A-123.45 nhé.", "expected": ["VN_VEHICLE_REG"] },
   { "text": "Xe máy mang biển 51G1-234.56 đấy.", "expected": ["VN_VEHICLE_REG"] },
+  { "text": "Biển số 29A-56942 loại 5 số.", "expected": ["VN_VEHICLE_REG"] },
+  { "text": "Ô tô biển 30E-12345 mới đăng ký.", "expected": ["VN_VEHICLE_REG"] },
   { "text": "Hộ chiếu B1234567 của tôi vẫn còn hạn.", "expected": ["VN_PASSPORT"] },
   { "text": "Gọi số 091 234 5678 gặp tôi nhé.", "expected": ["PHONE_NUMBER"] },
   { "text": "Liên hệ +84912345678 giúp tôi.", "expected": ["PHONE_NUMBER"] },

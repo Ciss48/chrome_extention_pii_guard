@@ -23,7 +23,7 @@ export const PATTERNS = [
   { label: "VN_CMND", regex: /\b\d{9}\b/g, guard: undefined, tier: 1, context: ["cmnd", "chứng minh", "chung minh", "căn cước", "can cuoc", "cccd"] },
   { label: "VN_MST", regex: /\b\d{10}(?:-\d{3})?\b/g, guard: undefined, tier: 1, context: ["mst", "mã số thuế", "ma so thue", "tax code"], contextMobileOnly: true },
   { label: "VN_BHXH", regex: /\b\d{10}\b/g, guard: undefined, tier: 1, context: ["bhxh", "bảo hiểm xã hội", "bao hiem xa hoi", "sổ bảo hiểm", "so bao hiem", "social insurance"] },
-  { label: "VN_VEHICLE_REG", regex: /\b[1-9]\d(?:[A-Z]{1,2}\d?|[ -][A-Z]\d)[ -]?\d{3}(?:\.\d{2}|\d?)\b/g, guard: undefined, tier: 1 },
+  { label: "VN_VEHICLE_REG", regex: /\b[1-9]\d(?:[A-Z]{1,2}\d?|[ -][A-Z]\d)[ -]?(?:\d{3}\.\d{2}|\d{4,5})\b/g, guard: undefined, tier: 1 },
   { label: "VN_PASSPORT", regex: /\b[A-Z]\d{7}\b/g, guard: undefined, tier: 1 },
   { label: "PHONE_NUMBER", regex: /\b(?:\+?\d{1,3}[-\s]?)?(?:\(?\d{3,5}\)?[-\s]?)?\d{3,5}[-\s]?\d{4}\b/g, guard: undefined, tier: 1 },
   { label: "CREDIT_CARD", regex: /\b(?:\d[ -]*?){13,19}\b/g, guard: undefined, tier: 1 },

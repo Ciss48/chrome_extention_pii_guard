@@ -56,10 +56,11 @@ test("VN_MST validates by checksum; a VN mobile is not mislabeled as MST", async
 });
 
 test("detects VN vehicle plate shapes", async () => {
-  const car = await detectLocal("Biển số 30A-123.45", ["VN_VEHICLE_REG"], { enableEntropy: false });
-  assert.equal(car.some((s) => s.label === "VN_VEHICLE_REG"), true);
-  const bike = await detectLocal("Biển 51G1-234.56", ["VN_VEHICLE_REG"], { enableEntropy: false });
-  assert.equal(bike.some((s) => s.label === "VN_VEHICLE_REG"), true);
+  // Dotted 3.2, 2-letter+digit series, 4-digit serial, and 5-digit plain serial.
+  for (const plate of ["30A-123.45", "51G1-234.56", "29B-1234", "29A-56942", "30E-12345"]) {
+    const spans = await detectLocal(`Biển số ${plate}`, ["VN_VEHICLE_REG"], { enableEntropy: false });
+    assert.equal(spans.some((s) => s.label === "VN_VEHICLE_REG"), true, `plate not detected: ${plate}`);
+  }
 });
 
 test("end-to-end masking: CCCD, MST, and phone resolve to the right placeholders", async () => {
